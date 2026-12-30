@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Daily sync for Bevry's OpenCode fork, Isocast fork, local plugin, and open PRs.
+# Daily sync for Bevry's OpenCode fork, Isocast fork, opencode-bevry-plugin, and open PRs.
 # Run manually or via the "Bevry daily upstream sync" OpenCode automation.
 # It fetches upstream, merges cleanly or aborts conflicts, runs checks, pushes
-# merged branches, rebuilds/installs fork apps when app source changed, checks
-# the local plugin against the fork built-ins, and prints a summary.
+# merged branches, rebuilds/installs fork apps when app source changed, syncs
+# and checks opencode-bevry-plugin against the fork built-ins, and prints a summary.
 # Exit status is non-zero when a sync, check, build, or PR issue needs attention.
 # If the local plugin has been updated to match changed fork built-ins, run with
 # --mark-plugin-synced to refresh the recorded fingerprints.
@@ -268,12 +268,62 @@ maybe_build_isocast_app() {
   fi
 }
 
+sync_plugin_repo() {
+  echo
+  echo "-- opencode-bevry-plugin repo --"
+  if [ ! -d "$PLUGIN/.git" ]; then
+    warn "local plugin is not a git repository at $PLUGIN"
+    return
+  fi
+  if ! git -C "$PLUGIN" fetch --prune --quiet origin; then
+    problem "opencode-bevry-plugin: fetch origin failed"
+    return
+  fi
+  local cur ahead behind
+  cur=$(current_branch "$PLUGIN")
+  if [ -n "$(git -C "$PLUGIN" status --porcelain 2>/dev/null)" ]; then
+    warn "opencode-bevry-plugin: uncommitted changes in $PLUGIN; skipped repo sync"
+    return
+  fi
+  if [ "$cur" != "main" ]; then
+    warn "opencode-bevry-plugin: on branch ${cur:-detached} (expected main); skipped repo sync"
+    return
+  fi
+  ahead=$(git -C "$PLUGIN" rev-list --count origin/main..main 2>/dev/null || echo 0)
+  behind=$(git -C "$PLUGIN" rev-list --count main..origin/main 2>/dev/null || echo 0)
+  if [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ]; then
+    problem "opencode-bevry-plugin: diverged from origin/main (ahead $ahead, behind $behind); resolve manually"
+  elif [ "$behind" -gt 0 ]; then
+    if git -C "$PLUGIN" merge --ff-only origin/main >/dev/null 2>&1; then
+      ok "opencode-bevry-plugin: fast-forwarded origin/main ($behind commit(s))"
+    else
+      problem "opencode-bevry-plugin: behind origin/main by $behind and could not fast-forward"
+    fi
+  elif [ "$ahead" -gt 0 ]; then
+    if git -C "$PLUGIN" push origin main >/dev/null 2>&1; then
+      ok "opencode-bevry-plugin: pushed origin/main ($ahead commit(s))"
+    else
+      problem "opencode-bevry-plugin: push origin/main failed"
+    fi
+  else
+    ok "opencode-bevry-plugin: repo is up to date"
+  fi
+}
+
 check_local_plugin() {
   echo
   echo "-- opencode-bevry-plugin --"
   if [ ! -d "$PLUGIN" ]; then
     problem "local plugin missing at $PLUGIN"
     return
+  fi
+
+  local plugin_id
+  plugin_id=$(sed -n 's/^id *= *"\([^"]*\)".*/\1/p' "$PLUGIN/plugin.toml" 2>/dev/null | head -1)
+  if [ "$plugin_id" = "opencode-bevry-plugin" ]; then
+    ok "local plugin id is opencode-bevry-plugin"
+  else
+    problem "local plugin id is '${plugin_id:-missing}' (expected opencode-bevry-plugin)"
   fi
 
   if [ -L "$PLUGIN_LINK" ] && [ "$(readlink "$PLUGIN_LINK")" = "$PLUGIN" ]; then
@@ -331,6 +381,7 @@ check_local_plugin() {
 echo "== Bevry daily upstream sync — $(date '+%Y-%m-%d %H:%M:%S %Z') =="
 sync_opencode
 sync_isocast
+sync_plugin_repo
 check_local_plugin
 
 echo

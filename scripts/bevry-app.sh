@@ -12,7 +12,7 @@
 #   OPENCODE_BEVRY_OUTPUT    Build folder (default: ~/Library/Caches/opencode-bevry/app-build)
 #   OPENCODE_BEVRY_APP       Installed app path (default: ~/Applications/OpenCode (Bevry).app)
 #   OPENCODE_BEVRY_SIGN_IDENTITY  Signing identity (default: Bevry Self-Signing)
-#   OPENCODE_RUNE_BUNDLE_CLI 0 skips bundling npm opencode-cli (default: 0; the app fetches it)
+#   OPENCODE_RUNE_BUNDLE_CLI 0 skips bundling npm opencode-cli (default: 1; bundles the official CLI)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -43,7 +43,7 @@ export OPENCODE_RUNE_PACKAGED=1
 export OPENCODE_RUNE_PGO_USE=0
 export OPENCODE_NO_PGO=1
 export OPENCODE_RUNE_KEEP_SYMBOLS="${OPENCODE_RUNE_KEEP_SYMBOLS:-1}"
-export OPENCODE_RUNE_BUNDLE_CLI="${OPENCODE_RUNE_BUNDLE_CLI:-0}"
+export OPENCODE_RUNE_BUNDLE_CLI="${OPENCODE_RUNE_BUNDLE_CLI:-1}"
 export OPENCODE_RUNE_LAYERS=0
 export OPENCODE_RUNE_SQUIRREL_BRIDGE=0
 export OPENCODE_RUNE_LEGACY_MACOS_TRAMPOLINE=0

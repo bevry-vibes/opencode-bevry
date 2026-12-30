@@ -2,7 +2,9 @@
 
 - This repository is [Bevry's fork for OpenCode](https://github.com/bevry-vibes/opencode-bevry) (`origin`), tracking [anomalyco/opencode](https://github.com/anomalyco/opencode) (`upstream`). `dev` is the fork main line; PR work such as [#76917](https://github.com/anomalyco/opencode/pull/76917) lives on `plugin-prototypes`, and fork-only docs/scripts stay out of that PR branch.
 - Build and install the fork desktop app with `scripts/bevry-app.sh` (installs `~/Applications/OpenCode (Bevry).app`; bundle id `ai.opencode.bevry`, profile `rune-opencode.bevry`, URL scheme `opencode-bevry`, updater disabled). Leave the upstream `OpenCode Dev.app` untouched.
-- Keep the local compatibility plugin at `../opencode-bevry-plugin` in sync with the fork built-ins under `packages/desktop/plugins/` (`simple-archive`, `session-project`, `default-open`).
+- Naming: fork `opencode-bevry`, plugin `opencode-bevry-plugin` (same pattern as `isocast-bevry`).
+- One plugin, one fork: all Bevry OpenCode customisations live in the fork built-ins and `../opencode-bevry-plugin` ([bevry-vibes/opencode-bevry-plugin](https://github.com/bevry-vibes/opencode-bevry-plugin)). Upstream each as an individual PR, then remove it from both the plugin and the fork once merged.
+- Keep the plugin's shared logic in sync with the fork built-ins under `packages/desktop/plugins/` (`simple-archive`, `session-project`, `default-open`); the plugin id is `opencode-bevry-plugin` and it excludes the `local` channel used by this fork app.
 - Daily upkeep runs `scripts/bevry-daily-update.sh` via the "Bevry daily upstream sync" OpenCode automation; see `docs/fork-differences.md`.
 
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client` (it also regenerates the Rust client's API files in `packages/cli-rs`, which needs `rustfmt`). Do not edit generated client files directly.
