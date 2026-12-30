@@ -171,7 +171,11 @@ except Exception:
     warn "gh not found; skipped PR #76917 status"
   fi
 
-  maybe_build_opencode_app
+  if [ "$rc" -ne 2 ]; then
+    maybe_build_opencode_app
+  else
+    warn "opencode-bevry: skipped app build because dev sync failed"
+  fi
 }
 
 maybe_build_opencode_app() {
@@ -232,7 +236,11 @@ sync_isocast() {
       ok "isocast-bevry: origin/main is up to date"
     fi
   fi
-  maybe_build_isocast_app
+  if [ "$rc" -ne 2 ]; then
+    maybe_build_isocast_app
+  else
+    warn "isocast-bevry: skipped app build because main sync failed"
+  fi
 }
 
 maybe_build_isocast_app() {
