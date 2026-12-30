@@ -387,6 +387,33 @@ check_local_plugin() {
 }
 
 echo "== Bevry daily upstream sync — $(date '+%Y-%m-%d %H:%M:%S %Z') =="
+
+# Only run when every local worktree is clean; otherwise make no changes at all.
+DIRTY=()
+for pair in "opencode-bevry|$OPENCODE" "opencode-bevry-plugin|$PLUGIN" "isocast-bevry|$ISOCAST"; do
+  label="${pair%%|*}"
+  repo="${pair#*|}"
+  if [ ! -d "$repo/.git" ]; then
+    problem "$label: repository missing at $repo"
+    continue
+  fi
+  status=$(git -C "$repo" status --porcelain 2>/dev/null)
+  if [ -n "$status" ]; then
+    DIRTY+=("$label")
+    echo "dirty: $label"
+    printf '%s\n' "$status" | sed 's/^/  /'
+  fi
+done
+if [ "${#DIRTY[@]}" -gt 0 ]; then
+  echo "SKIPPED: local changes present in ${DIRTY[*]}; no updates performed."
+  if [ "${#PROBLEMS[@]}" -gt 0 ]; then exit 1; fi
+  exit 0
+fi
+if [ "${#PROBLEMS[@]}" -gt 0 ]; then
+  for p in "${PROBLEMS[@]}"; do printf '  - %s\n' "$p"; done
+  exit 1
+fi
+
 sync_opencode
 sync_isocast
 sync_plugin_repo
