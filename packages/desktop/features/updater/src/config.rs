@@ -272,11 +272,13 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
         .with_user_agent(user_agent)
         .with_manifest_timeout(manifest_timeout());
 
+    let bevry = option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("ai.opencode.bevry");
     cfg.app_slug = "opencode-rune".to_owned();
-    cfg.bundle_id = bundle_id_for_os();
+    cfg.bundle_id = if bevry { "ai.opencode.bevry".to_owned() } else { bundle_id_for_os() };
     cfg.initial_delay = initial_delay();
     cfg.check_interval = DEFAULT_CHECK_INTERVAL;
-    cfg.auto_check = crate::auto_check_enabled();
+    // Bevry's fork is updated by its own daily automation, never by upstream feeds.
+    cfg.auto_check = crate::auto_check_enabled() && !bevry;
     cfg.auto_install_on_ready = env("OPENCODE_RUNE_AUTO_INSTALL_ON_READY").as_deref() == Some("1");
     cfg.install_on_quit = crate::install_on_quit_enabled();
     cfg.updates_dir = crate::updates_dir();

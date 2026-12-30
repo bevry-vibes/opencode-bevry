@@ -1,3 +1,10 @@
+## Bevry fork
+
+- This repository is [Bevry's fork for OpenCode](https://github.com/bevry-vibes/opencode-bevry) (`origin`), tracking [anomalyco/opencode](https://github.com/anomalyco/opencode) (`upstream`). `dev` is the fork main line; PR work such as [#76917](https://github.com/anomalyco/opencode/pull/76917) lives on `plugin-prototypes`, and fork-only docs/scripts stay out of that PR branch.
+- Build and install the fork desktop app with `scripts/bevry-app.sh` (installs `~/Applications/OpenCode (Bevry).app`; bundle id `ai.opencode.bevry`, profile `rune-opencode.bevry`, URL scheme `opencode-bevry`, updater disabled). Leave the upstream `OpenCode Dev.app` untouched.
+- Keep the local compatibility plugin at `../opencode-bevry-plugin` in sync with the fork built-ins under `packages/desktop/plugins/` (`simple-archive`, `session-project`, `default-open`).
+- Daily upkeep runs `scripts/bevry-daily-update.sh` via the "Bevry daily upstream sync" OpenCode automation; see `docs/fork-differences.md`.
+
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client` (it also regenerates the Rust client's API files in `packages/cli-rs`, which needs `rustfmt`). Do not edit generated client files directly.
 - When adding or changing public `HttpApi` routes, check whether they belong in `CodeModeApi.allowed` (`packages/core/src/codemode/api.ts`) and run `bun run generate:api-skill` from `packages/core` (`bun run generate` in `packages/protocol` runs it too).
 - Keep `@opencode/ai` (`packages/ai`) and `opencode-ai` (`packages/ai-rs`) in sync at all times; see `packages/ai/AGENTS.md` and `packages/ai-rs/AGENTS.md`.

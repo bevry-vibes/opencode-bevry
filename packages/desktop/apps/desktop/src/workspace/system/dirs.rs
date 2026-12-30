@@ -37,6 +37,11 @@ use crate::App;
 const APP_ID: &str = "rune-opencode";
 #[cfg(not(target_arch = "wasm32"))]
 const DEBUG_APP_ID: &str = "rune-opencode.debug";
+/// Bevry's fork keeps its own profile, apart from upstream dev and debug builds.
+#[cfg(not(target_arch = "wasm32"))]
+const BEVRY_APP_ID: &str = "rune-opencode.bevry";
+#[cfg(not(target_arch = "wasm32"))]
+const BEVRY_BUNDLE_ID: &str = "ai.opencode.bevry";
 
 /// The app's folders, for code that removes them (`install`).
 #[cfg(not(target_arch = "wasm32"))]
@@ -48,7 +53,14 @@ pub(crate) fn app() -> Option<&'static AppDirs> {
         if dirs.is_rooted() {
             return Some(dirs);
         }
-        AppDirs::new(if cfg!(debug_assertions) { DEBUG_APP_ID } else { release_id() })
+        let id = if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some(BEVRY_BUNDLE_ID) {
+            BEVRY_APP_ID
+        } else if cfg!(debug_assertions) {
+            DEBUG_APP_ID
+        } else {
+            release_id()
+        };
+        AppDirs::new(id)
     })
     .as_ref()
 }

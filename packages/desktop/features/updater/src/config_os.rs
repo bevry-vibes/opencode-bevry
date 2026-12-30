@@ -292,6 +292,10 @@ pub(crate) fn linux_apply_config() -> rune_update::linux::LinuxUpdateConfig {
 
 /// Constructs the active OS platform updater backend on the background worker thread.
 pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
+    // Bevry's fork ships its own app identity and is updated by its own daily automation.
+    if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("ai.opencode.bevry") {
+        return None;
+    }
     let (exe, updates) = (std::env::current_exe().ok()?, crate::updates_dir()?);
     let service = active_service_url();
     if !allowed_update_url(&service) {
