@@ -334,12 +334,15 @@ check_local_plugin() {
     problem "local plugin id is '${plugin_id:-missing}' (expected opencode-bevry-plugin)"
   fi
 
-  if [ -L "$PLUGIN_LINK" ] && [ "$(readlink "$PLUGIN_LINK")" = "$PLUGIN" ]; then
-    ok "local plugin symlink is current"
-  elif [ -e "$PLUGIN_LINK" ] || [ -L "$PLUGIN_LINK" ]; then
-    problem "local plugin path $PLUGIN_LINK exists but does not point at $PLUGIN; left unchanged"
+  if [ -e "$PLUGIN_LINK" ] || [ -L "$PLUGIN_LINK" ]; then
+    warn "old folder plugin entry exists at $PLUGIN_LINK; package install via opencode plugin add is canonical and a folder copy causes duplicate Settings entries"
   else
-    mkdir -p "$(dirname "$PLUGIN_LINK")" && ln -s "$PLUGIN" "$PLUGIN_LINK" && ok "local plugin symlink created" || problem "could not create local plugin symlink"
+    ok "local plugin folder install is absent (package install is canonical)"
+  fi
+  if grep -qs 'github:bevry-vibes/opencode-bevry-plugin' "$HOME/.config/opencode/opencode.jsonc" "$HOME/.config/opencode/opencode.json"; then
+    ok "opencode-bevry-plugin is in the global OpenCode config"
+  else
+    warn "opencode-bevry-plugin is not in the global OpenCode config; install it with: opencode plugin add github:bevry-vibes/opencode-bevry-plugin"
   fi
 
   local types="$OPENCODE/packages/desktop/plugins"
