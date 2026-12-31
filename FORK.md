@@ -14,6 +14,7 @@ Current customisations, partly drafted in [anomalyco/opencode#76917](https://git
 - A single **Hidden** section for host-hidden, plugin-owned hidden, and server-archived sessions, instead of a duplicate footer drawer.
 - Native **Archive**, **Unarchive/Unhide**, and **Hide** menu actions on regular and pinned session menus, with matching menu order.
 - **Show → Icon** sidebar toggle, independent of **Show → Project**, so project icons can lead two-line rows with the project name underneath.
+- **Group by Server** in the Sessions sidebar's List options, restored after upstream stopped offering it (upstream keeps the Server grouping code but hides the choice and reads it as None). Not possible in the standalone plugin because the GUI plugin API does not expose sidebar grouping.
 - Bevry app packaging that builds and runs as **OpenCode (Bevry).app** with its own bundle id, URL scheme, profile, and bundled CLI.
 
 ## Build the desktop app

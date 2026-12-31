@@ -52,6 +52,13 @@ fn pin_two(s: &mut App) {
     }
 }
 
+/// The Recent sidebar under Group by Server (Bevry fork): one collapsible section per server.
+#[cfg(not(target_arch = "wasm32"))]
+fn sidebar_server_groups(s: &mut App) {
+    sidebar_rows(s, false, false, false);
+    s.settings.new_navigation.group_by = crate::settings::new_navigation::GroupBy::Server;
+}
+
 /// The Recent sidebar under Group by Status, showing the given Show on row items.
 #[cfg(not(target_arch = "wasm32"))]
 fn sidebar_rows(s: &mut App, time: bool, project: bool, server: bool) {
@@ -352,6 +359,7 @@ rune_register::register!(SCENE_LIST: Scene = [
     ("sidebar-rows-time", |s| sidebar_rows(s, true, false, false)),
     ("sidebar-rows-project", |s| sidebar_rows(s, false, true, false)),
     ("sidebar-rows-server", |s| sidebar_rows(s, false, false, true)),
+    ("sidebar-grouped-server", |s| sidebar_server_groups(s)),
     ("sidebar-rows-time-project", |s| sidebar_rows(s, true, true, false)),
     ("sidebar-rows-time-server", |s| sidebar_rows(s, true, false, true)),
     ("sidebar-rows-project-server", |s| sidebar_rows(s, false, true, true)),
