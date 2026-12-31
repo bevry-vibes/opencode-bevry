@@ -33,7 +33,7 @@ Bevry's OpenCode customisations live in exactly two places: this fork's built-in
 | Area | Fork change | Upstream readiness |
 | --- | --- | --- |
 | Simple Archive built-in plugin | Adds archive/restore commands, hidden-store ownership, legacy/expiry handling, and server-archived ownership refresh on reconnect. | Included in PR #76917. |
-| Session Project built-in plugin | Adds **Change Project…** to session right-click menus with server project search. | Included in PR #76917. |
+| Session Project built-in plugin | Adds **Change Project…** to session right-click menus with server project search, plus **Add project…** to pick an unlisted directory (the folder picker starts at the session's directory on same-machine servers). | Included in PR #76917. |
 | Default App Open built-in plugin | Adds **Open in Default App** in the session panel tab strip using `System.OpenPath`. | Included in PR #76917. |
 | Unified Hidden section | Host-hidden, plugin-owned hidden, and server-archived sessions flow into the native Hidden section instead of a second footer drawer; project hidden toggles show closed rows inline. | Included in PR #76917. |
 | Native Archive action and menus | Row action, regular and pinned session menus include Archive/Unarchive and Hide in a shared order; hiding/archiving unpins the session. | Included in PR #76917. |
