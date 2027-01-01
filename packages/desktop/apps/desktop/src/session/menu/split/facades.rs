@@ -111,7 +111,10 @@ pub mod preferences {
         Kind, current_generation, has_hidden, has_hidden_until_reply, hidden, hidden_at,
         hidden_until, muted, timed_hide_due,
     };
+    use std::collections::{BTreeMap, BTreeSet};
+
     use opencode_kit::servers::ServerKey;
+    use opencode_sidebar::Hide;
 
     use crate::App;
     #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
@@ -127,6 +130,7 @@ pub mod preferences {
                 crate::storage::set_json(namespace, key, value);
             }
             StoreOp::TouchPeers => crate::windows::peer::touch(s),
+            StoreOp::Changed { server, id } => crate::shell::status_sync::preferences_changed(s, server, id),
         }
     }
 
@@ -240,6 +244,32 @@ pub mod preferences {
                 &mut |op| dispatch_store(s, op),
             );
         }
+    }
+
+    /// How each hidden session on `server` is hidden, by ID.
+    pub fn hides(server: &ServerKey) -> BTreeMap<String, Hide> {
+        opencode_feature_session_menu::preferences::hides(server)
+    }
+
+    /// Hides exactly `hides` on `server`, as its shared status says; `true` when that changed.
+    pub fn hides_landed(s: &mut App, server: &ServerKey, hides: &BTreeMap<String, Hide>) -> bool {
+        #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
+        { opencode_feature_session_menu::preferences::hides_landed(s, server, hides) }
+        #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+        { opencode_feature_session_menu::preferences::hides_landed_with(server, hides, &mut |op| dispatch_store(s, op)) }
+    }
+
+    /// The muted session IDs on `server`.
+    pub fn mutes(server: &ServerKey) -> BTreeSet<String> {
+        opencode_feature_session_menu::preferences::mutes(server)
+    }
+
+    /// Mutes exactly `mutes` on `server`, as its shared status says; `true` when that changed.
+    pub fn mutes_landed(s: &mut App, server: &ServerKey, mutes: &BTreeSet<String>) -> bool {
+        #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
+        { opencode_feature_session_menu::preferences::mutes_landed(s, server, mutes) }
+        #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+        { opencode_feature_session_menu::preferences::mutes_landed_with(server, mutes, &mut |op| dispatch_store(s, op)) }
     }
 }
 

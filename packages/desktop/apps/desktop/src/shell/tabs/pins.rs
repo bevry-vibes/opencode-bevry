@@ -49,9 +49,40 @@ fn save(s: &App) {
 }
 
 pub fn update(s: &mut App, f: impl FnOnce(&mut PinsDoc) -> bool) {
+    let before = crate::shell::status_sync::on().then(|| state(s).doc.refs().cloned().collect::<Vec<_>>());
     if f(&mut state_mut(s).doc) {
         save(s);
+        if let Some(before) = before {
+            crate::shell::status_sync::pins_changed(s, &before);
+        }
     }
+}
+
+/// Shows the shared pins for `server`, preserving local pin groups and other servers' pins.
+/// Whether anything changed.
+pub(crate) fn follow(s: &mut App, server: &ServerKey, shared: &[PinRef]) -> bool {
+    let mut changed = false;
+    let stale: Vec<PinRef> = state(s)
+        .doc
+        .refs()
+        .filter(|r| r.server == *server && !shared.contains(r))
+        .cloned()
+        .collect();
+    for r in stale {
+        changed |= state_mut(s).doc.unpin(&r);
+    }
+    for r in shared {
+        if !state(s).doc.is_pinned(r) {
+            changed |= state_mut(s).doc.pin(r.clone());
+        }
+    }
+    if !changed && state(s).doc.groups().next().is_none() {
+        changed |= state_mut(s).doc.reorder(shared);
+    }
+    if changed {
+        save(s);
+    }
+    changed
 }
 
 /// Removes every pin of session `id` across loose pins and groups, pruning empty groups.

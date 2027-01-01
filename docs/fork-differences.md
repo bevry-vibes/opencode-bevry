@@ -40,6 +40,7 @@ Bevry's OpenCode customisations live in exactly two places: this fork's built-in
 | Show → Icon | Persisted `showIcon` toggle (default on) controls the 16 pt project tile independently of Show → Project, keeping project names underneath. | Included in PR #76917. |
 | Menu stability | Dormant built-ins expose static session-row menu items from prebuilt records. | Included in PR #76917. |
 | Group by Server | Restores the Server choice in the Sessions sidebar's Group by menu and applies it (one collapsible section per server) instead of reading it as None. Upstream keeps the Server branch in `navigation/view_model.rs` but no longer offers or applies it. | Not upstreamed; GUI plugin API cannot change sidebar grouping. |
+| Cross-client local session statuses | Pins, hidden sessions, mutes and closed projects sync across Rune clients of the app's own local server through the timestamped `sidebar` space; the latest timestamp wins and stale echoes are repaired. Archived sessions already sync through server state. Other servers keep local state. | Not upstreamed; related to open PRs #75502 and #75509. |
 
 ## Fork-only maintenance
 

@@ -13,6 +13,7 @@ pub mod navigation;
 pub mod overlays;
 pub mod panels;
 pub mod perf;
+pub(crate) mod status_sync;
 pub mod tab_hibernate;
 pub mod tabs;
 pub(crate) mod tick_cadence;

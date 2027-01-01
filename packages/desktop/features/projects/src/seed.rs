@@ -9,10 +9,12 @@ use opencode_kit::path;
 use opencode_servers::home::same_directory_key;
 
 use rune::Tracked;
+use serde_json::{Map, Value, json};
 
+use crate::host::storage_update_host;
 use crate::{
-    ProjectsHost, load_closed_projects, load_persisted_used_projects, project_at,
-    project_for_session, save_closed_projects, save_used_projects,
+    ProjectsHost, home, load_closed_projects, load_persisted_used_projects, project_at,
+    project_for_session, save_closed_projects, save_used_projects, used_projects_scope,
 };
 
 /// Saved client-side project membership read from `opencode.global.dat / server` for one server
@@ -297,6 +299,44 @@ fn reconcile(host: &dyn ProjectsHost, seed: &ProjectSeed, closed: &ClosedIndex<'
         source: if saved.used_ids.is_some() { SeedSource::Persisted } else { SeedSource::FreshEmpty },
         used: persisted_unclosed,
     }
+}
+
+/// Closes exactly `closed` on the active server, as another app left them. What was used there is
+/// back in the used list.
+pub fn set_closed_projects(host: &mut dyn ProjectsHost, closed: &[String]) -> bool {
+    if host.project_state().closed.as_slice() == closed {
+        return false;
+    }
+    let Some(base) = host.live_server().map(|s| s.base.clone()) else { return false };
+    let follow = |used: &mut Vec<String>, before: &[String]| {
+        used.retain(|id| !closed.contains(id));
+        for id in before {
+            if !closed.contains(id) && !used.contains(id) {
+                used.push(id.clone());
+            }
+        }
+    };
+    let st = host.project_state_mut();
+    let before = std::mem::replace(&mut *st.closed, closed.to_vec());
+    follow(&mut st.used, &before);
+    if !host.persists() {
+        return true;
+    }
+    // Stored on their own: until the server lists its projects, the lists above are empty.
+    let stored = load_closed_projects(host, &base);
+    let scope = used_projects_scope(host, &base);
+    storage_update_host(host, home::GLOBAL, "server", |m| {
+        if let Some(list) = m.get_mut("usedProjectIDs").and_then(|used| used.get_mut(&scope)) {
+            let mut used: Vec<String> = list.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+            follow(&mut used, &stored);
+            *list = json!(used);
+        }
+        let all = m.entry("closedProjectIDs").or_insert_with(|| Value::Object(Map::new()));
+        if let Some(all) = all.as_object_mut() {
+            all.insert(scope, json!(closed));
+        }
+    });
+    true
 }
 
 /// Seeds `project_state.used` and `project_state.closed` from saved state, reconciling migrated

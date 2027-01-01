@@ -5,9 +5,10 @@
 //! either app is in the other. Windows share the set; a deleted session's entries go.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use opencode_kit::servers::ServerKey;
+use opencode_sidebar::Hide;
 use serde_json::{Value, json};
 
 use crate::Menus;
@@ -98,6 +99,59 @@ impl Prefs {
         let timed = self.hidden_until.remove(k).is_some();
         reply || timed
     }
+
+    /// How each hidden session on `server` is hidden. One hidden in two ways is so for the longest.
+    fn hides(&self, server: &str) -> BTreeMap<String, Hide> {
+        let id = |k: &str| k.strip_prefix(server)?.strip_prefix(SEP).map(str::to_owned);
+        let mut hides = BTreeMap::new();
+        hides.extend(self.hidden_until_reply.iter().filter_map(|(k, &since)| Some((id(k)?, Hide::Reply(since)))));
+        hides.extend(self.hidden_until.iter().filter_map(|(k, &until)| Some((id(k)?, Hide::Until(until)))));
+        hides.extend(self.hidden.iter().filter_map(|k| Some((id(k)?, Hide::Forever))));
+        hides
+    }
+
+    /// Hides exactly `hides` on `server`.
+    fn set_hides(&mut self, server: &str, hides: &BTreeMap<String, Hide>) -> bool {
+        if self.hides(server) == *hides {
+            return false;
+        }
+        let elsewhere = |k: &String| !k.strip_prefix(server).is_some_and(|rest| rest.starts_with(SEP));
+        self.hidden.retain(elsewhere);
+        self.hidden_until.retain(|k, _| elsewhere(k));
+        self.hidden_until_reply.retain(|k, _| elsewhere(k));
+        for (id, hide) in hides {
+            let k = session_key(server, id);
+            match *hide {
+                Hide::Forever => self.hidden.push(k),
+                Hide::Until(until) => {
+                    self.hidden_until.insert(k, until);
+                }
+                Hide::Reply(since) => {
+                    self.hidden_until_reply.insert(k, since);
+                }
+            }
+        }
+        true
+    }
+
+    /// The muted session IDs on `server`.
+    fn mutes(&self, server: &str) -> BTreeSet<String> {
+        let id = |k: &str| k.strip_prefix(server)?.strip_prefix(SEP).map(str::to_owned);
+        self.muted.iter().filter_map(|k| id(k)).collect()
+    }
+
+    /// Mutes exactly `mutes` on `server`.
+    fn set_mutes(&mut self, server: &str, mutes: &BTreeSet<String>) -> bool {
+        if self.mutes(server) == *mutes {
+            return false;
+        }
+        let elsewhere = |k: &String| !k.strip_prefix(server).is_some_and(|rest| rest.starts_with(SEP));
+        self.muted.retain(elsewhere);
+        for id in mutes {
+            self.muted.push(session_key(server, id));
+        }
+        true
+    }
 }
 
 /// Desktop's `persisted(...)` with its `ready` promise, hydrated immediately from the in-memory
@@ -119,6 +173,8 @@ enum Event<'a> {
     HideUntil(&'a str, i64),
     ShowAgain(&'a str),
     ShowExpired(i64),
+    Hides(&'a str, &'a BTreeMap<String, Hide>),
+    Mutes(&'a str, &'a BTreeSet<String>),
 }
 
 impl State {
@@ -140,7 +196,7 @@ impl State {
             }
             (
                 state @ (Self::Booted { .. } | Self::BootedDirty { .. } | Self::Ready { .. }),
-                ev @ (Event::Set(..) | Event::HideUntilReply(..) | Event::HideUntil(..) | Event::ShowAgain(..) | Event::ShowExpired(..)),
+                ev @ (Event::Set(..) | Event::HideUntilReply(..) | Event::HideUntil(..) | Event::ShowAgain(..) | Event::ShowExpired(..) | Event::Hides(..) | Event::Mutes(..)),
             ) => {
                 let (mut prefs, mut generation, booted) = match state {
                     Self::Booted { prefs, generation } => (prefs, generation, Some(true)),
@@ -154,6 +210,8 @@ impl State {
                     Event::HideUntil(k, until) => prefs.hide_until(k, until),
                     Event::ShowAgain(k) => prefs.show_again(k),
                     Event::ShowExpired(now) => prefs.show_expired(now),
+                    Event::Hides(server, hides) => prefs.set_hides(server, hides),
+                    Event::Mutes(server, mutes) => prefs.set_mutes(server, mutes),
                     Event::HydrateBoot(_) | Event::HydrateReady(_) => unreachable!(),
                 };
                 let out = changed.then(|| {
@@ -223,6 +281,8 @@ pub enum StoreOp<'a> {
     Poll,
     Write { namespace: &'static str, key: &'static str, value: &'a Value },
     TouchPeers,
+    /// A local hide or mute change for `(server, id)`.
+    Changed { server: &'a ServerKey, id: &'a str },
 }
 
 fn ready_generation() -> Option<u64> {
@@ -268,6 +328,7 @@ fn dispatch_host(host: &mut dyn SessionMenuHost, op: StoreOp<'_>) {
         }
         StoreOp::Write { namespace, key, value } => host.storage_write_json(namespace, key, value),
         StoreOp::TouchPeers => host.touch_peers(),
+        StoreOp::Changed { server, id } => host.preferences_changed(server, id),
     }
 }
 
@@ -361,9 +422,13 @@ pub fn update_with(
     id: &str,
     on: bool,
     on_op: &mut dyn FnMut(StoreOp<'_>),
-) {
+) -> bool {
     let k = session_key(server.as_str(), id);
-    mutate_with(Event::Set(kind, &k, on), on_op);
+    let changed = mutate_with(Event::Set(kind, &k, on), on_op);
+    if changed {
+        on_op(StoreOp::Changed { server, id });
+    }
+    changed
 }
 
 pub fn update(host: &mut dyn SessionMenuHost, kind: Kind, server: &ServerKey, id: &str, on: bool) {
@@ -443,9 +508,13 @@ pub fn hide_until_reply_with(
     id: &str,
     active_ms: i64,
     on_op: &mut dyn FnMut(StoreOp<'_>),
-) {
+) -> bool {
     let k = session_key(server.as_str(), id);
-    mutate_with(Event::HideUntilReply(&k, active_ms), on_op);
+    let changed = mutate_with(Event::HideUntilReply(&k, active_ms), on_op);
+    if changed {
+        on_op(StoreOp::Changed { server, id });
+    }
+    changed
 }
 
 /// Hides `(server, id)` until its next reply after `active_ms` (`hideUntilReply`, `opencode#67795`).
@@ -465,9 +534,13 @@ pub fn hide_until_with(
     id: &str,
     until_ms: i64,
     on_op: &mut dyn FnMut(StoreOp<'_>),
-) {
+) -> bool {
     let k = session_key(server.as_str(), id);
-    mutate_with(Event::HideUntil(&k, until_ms), on_op);
+    let changed = mutate_with(Event::HideUntil(&k, until_ms), on_op);
+    if changed {
+        on_op(StoreOp::Changed { server, id });
+    }
+    changed
 }
 
 /// Hides `(server, id)` until `until_ms`.
@@ -477,9 +550,13 @@ pub fn hide_until(host: &mut dyn SessionMenuHost, server: &ServerKey, id: &str, 
 
 /// Clears any Hide-until-reply or timed hide mark on `(server, id)` without a [`SessionMenuHost`],
 /// invoking `on_op` only outside the `PREFS` `RefCell` borrow.
-pub fn show_again_with(server: &ServerKey, id: &str, on_op: &mut dyn FnMut(StoreOp<'_>)) {
+pub fn show_again_with(server: &ServerKey, id: &str, on_op: &mut dyn FnMut(StoreOp<'_>)) -> bool {
     let k = session_key(server.as_str(), id);
-    mutate_with(Event::ShowAgain(&k), on_op);
+    let changed = mutate_with(Event::ShowAgain(&k), on_op);
+    if changed {
+        on_op(StoreOp::Changed { server, id });
+    }
+    changed
 }
 
 /// Clears any Hide-until-reply or timed hide mark on `(server, id)` (`showAgain`, `opencode#67795`).
@@ -507,6 +584,46 @@ pub fn show_expired_with(now_ms: i64, on_op: &mut dyn FnMut(StoreOp<'_>)) -> boo
 /// one had.
 pub fn show_expired(host: &mut dyn SessionMenuHost, now_ms: i64) -> bool {
     show_expired_with(now_ms, &mut |op| dispatch_host(host, op))
+}
+
+/// How each hidden session on `server` is hidden, by ID.
+pub fn hides(server: &ServerKey) -> BTreeMap<String, Hide> {
+    PREFS.with_borrow(|state| match state {
+        State::Waiting => BTreeMap::new(),
+        State::Booted { prefs, .. } | State::BootedDirty { prefs, .. } | State::Ready { prefs, .. } => prefs.hides(server.as_str()),
+    })
+}
+
+/// Hides exactly `hides` on `server`, as its shared status says, without a [`SessionMenuHost`];
+/// `true` when that changed something.
+pub fn hides_landed_with(server: &ServerKey, hides: &BTreeMap<String, Hide>, on_op: &mut dyn FnMut(StoreOp<'_>)) -> bool {
+    mutate_with(Event::Hides(server.as_str(), hides), on_op)
+}
+
+/// Hides exactly `hides` on `server`, as its shared status says; `true` when that changed
+/// something.
+pub fn hides_landed(host: &mut dyn SessionMenuHost, server: &ServerKey, hides: &BTreeMap<String, Hide>) -> bool {
+    hides_landed_with(server, hides, &mut |op| dispatch_host(host, op))
+}
+
+/// The muted session IDs on `server`.
+pub fn mutes(server: &ServerKey) -> BTreeSet<String> {
+    PREFS.with_borrow(|state| match state {
+        State::Waiting => BTreeSet::new(),
+        State::Booted { prefs, .. } | State::BootedDirty { prefs, .. } | State::Ready { prefs, .. } => prefs.mutes(server.as_str()),
+    })
+}
+
+/// Mutes exactly `mutes` on `server`, as its shared status says, without a [`SessionMenuHost`];
+/// `true` when that changed something.
+pub fn mutes_landed_with(server: &ServerKey, mutes: &BTreeSet<String>, on_op: &mut dyn FnMut(StoreOp<'_>)) -> bool {
+    mutate_with(Event::Mutes(server.as_str(), mutes), on_op)
+}
+
+/// Mutes exactly `mutes` on `server`, as its shared status says; `true` when that changed
+/// something.
+pub fn mutes_landed(host: &mut dyn SessionMenuHost, server: &ServerKey, mutes: &BTreeSet<String>) -> bool {
+    mutes_landed_with(server, mutes, &mut |op| dispatch_host(host, op))
 }
 
 /// Clears a deleted session's preferences without a [`SessionMenuHost`], invoking `on_op` only

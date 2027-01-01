@@ -206,6 +206,10 @@ impl SessionMenuHost for App {
         self.checkout.known(server, id)
     }
 
+    fn preferences_changed(&mut self, server: &ServerKey, id: &str) {
+        crate::shell::status_sync::preferences_changed(self, server, id);
+    }
+
     fn checkout_read_menu(&self, server: &ServerKey, id: &str) -> Option<bool> {
         self.checkout.read_menu(server, id)
     }

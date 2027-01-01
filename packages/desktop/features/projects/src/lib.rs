@@ -39,7 +39,7 @@ pub use jobs::{
 };
 pub use seed::{
     ProjectSeed, SavedProjects, adopt_closed_project_ids, has_unresolved_closed_projects,
-    init_used_projects, migrate_closed_projects_by_dir,
+    init_used_projects, migrate_closed_projects_by_dir, set_closed_projects,
 };
 
 use host::storage_update_host;
@@ -238,6 +238,7 @@ pub fn touch_project(host: &mut dyn ProjectsHost, id: &str) {
     } else {
         (false, HashSet::new())
     };
+    let before_closed = was_closed.then(|| Tracked::untracked(&host.project_state().closed).to_vec());
     if !already_first || was_closed {
         let st = host.project_state_mut();
         if !already_first {
@@ -248,6 +249,9 @@ pub fn touch_project(host: &mut dyn ProjectsHost, id: &str) {
             st.closed.retain(|x| x != id && !reopen_ids.contains(x));
         }
         save_used_projects(host);
+        if let Some(before) = before_closed {
+            host.closed_projects_changed(&before);
+        }
     }
 }
 
@@ -448,6 +452,7 @@ pub fn hide_project(host: &mut dyn ProjectsHost, id: &str, tx: &mut Tx) {
         .filter(|p| p.id == id || dir.as_deref().is_some_and(|d| opencode_servers::home::same_directory_key(&p.directory) == d))
         .map(|p| p.id.clone())
         .collect();
+    let before = host.project_state().closed.to_vec();
     {
         let st = host.project_state_mut();
         st.used.retain(|x| !drop_ids.contains(x) && x != id);
@@ -459,6 +464,7 @@ pub fn hide_project(host: &mut dyn ProjectsHost, id: &str, tx: &mut Tx) {
         st.home_menu_open = false;
     }
     save_used_projects(host);
+    host.closed_projects_changed(&before);
     if was_selected {
         home::focus(host, &active_server);
     }

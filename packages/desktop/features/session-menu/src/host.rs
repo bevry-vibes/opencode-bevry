@@ -237,6 +237,8 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     }
     /// Notifies peer windows that shared unread or preference state changed.
     fn touch_peers(&mut self) {}
+    /// A per-session hide or mute preference changed locally for `(server, id)`.
+    fn preferences_changed(&mut self, _server: &ServerKey, _id: &str) {}
 
     /// Blurs competing text editors (composer, home search) when inline or dialog rename takes focus.
     fn on_rename_focus_taken(&mut self) {}
