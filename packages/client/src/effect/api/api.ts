@@ -64,6 +64,7 @@ export type ServerInfoOutput = {
           | {
               readonly management?: boolean | undefined
               readonly p2pPairing?: boolean | undefined
+              readonly p2pError?: string | undefined
               readonly relays?: ReadonlyArray<string> | undefined
             }
           | undefined
@@ -2901,12 +2902,6 @@ export type ExperimentalPairJoinOperation<E = never> = (
   input: ExperimentalPairJoinInput,
 ) => Effect.Effect<ExperimentalPairJoinOutput, E>
 
-export type ExperimentalPairCancelInput = { readonly id: string }
-export type ExperimentalPairCancelOutput = void
-export type ExperimentalPairCancelOperation<E = never> = (
-  input: ExperimentalPairCancelInput,
-) => Effect.Effect<ExperimentalPairCancelOutput, E>
-
 export type ExperimentalPairStatusInput = { readonly id: string }
 export type ExperimentalPairStatusOutput = {
   readonly id: string
@@ -3153,7 +3148,6 @@ export interface ExperimentalApi<E = never> {
   readonly pair: {
     readonly create: ExperimentalPairCreateOperation<E>
     readonly join: ExperimentalPairJoinOperation<E>
-    readonly cancel: ExperimentalPairCancelOperation<E>
     readonly status: ExperimentalPairStatusOperation<E>
   }
   readonly job: { readonly list: ExperimentalJobListOperation<E>; readonly cancel: ExperimentalJobCancelOperation<E> }

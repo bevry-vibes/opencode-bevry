@@ -349,7 +349,7 @@ describe("Devices Phase 1 real Effect server integration", () => {
   )
 
   it.live(
-    "2. GET /api/experimental/pair/:id shows pending -> paired (with device summary) and DELETE transitions to cancelled",
+    "2. GET /api/experimental/pair/:id shows pending -> paired (with device summary) and DELETE is not exposed",
     () =>
       Effect.gen(function* () {
         const srv = yield* bootRealEffectServer({ devicesFlag: true })
@@ -390,7 +390,8 @@ describe("Devices Phase 1 real Effect server integration", () => {
         expect(pairedBody.data.device?.name).toBe("Tablet")
         expect(pairedBody.data.device?.capability).toBe("client")
 
-        // Second invitation: pending -> cancelled via DELETE.
+        // Second invitation: DELETE is no longer exposed and leaves the code pending;
+        // internal cancellation still transitions it to cancelled and blocks redemption.
         const pair2Res = yield* srv.req("/api/pair", {
           method: "POST",
           headers: { authorization: PASSWORD_AUTH },
@@ -405,7 +406,17 @@ describe("Devices Phase 1 real Effect server integration", () => {
           method: "DELETE",
           headers: { authorization: PASSWORD_AUTH },
         })
-        expect(cancelRes.status).toBe(204)
+        expect(cancelRes.status).toBe(404)
+
+        const stillPendingRes = yield* srv.req(`/api/experimental/pair/${pair2Id}`, {
+          headers: { authorization: PASSWORD_AUTH },
+        })
+        expect(stillPendingRes.status).toBe(200)
+        expect(yield* Effect.promise(() => stillPendingRes.json())).toEqual({
+          data: { id: pair2Id, status: "pending" },
+        })
+
+        expect(yield* srv.pairing.cancel(pair2Id, "cancelled")).toBe(true)
 
         const cancelledRes = yield* srv.req(`/api/experimental/pair/${pair2Id}`, {
           headers: { authorization: PASSWORD_AUTH },
@@ -536,14 +547,20 @@ describe("Devices Phase 1 real Effect server integration", () => {
           data: { id: string; p2pPublished?: boolean }
         }
         expect(failPubBody.data.p2pPublished).toBe(false)
-        const cancelFailPub = yield* srv.req(`/api/experimental/pair/${failPubBody.data.id}`, {
-          method: "DELETE",
-          headers: { authorization: PASSWORD_AUTH },
-        })
-        expect(cancelFailPub.status).toBe(204)
         failPublish = false
 
-        // Issue a pre-named worker-only code.
+        // Re-issuing a pre-named worker-only code supersedes the unused pending invitation.
+        const firstRes = yield* srv.req("/api/experimental/pair", {
+          method: "POST",
+          headers: { authorization: PASSWORD_AUTH, "content-type": "application/json" },
+          body: JSON.stringify({ name: "gpu-box", workerOnly: true }),
+        })
+        expect(firstRes.status).toBe(200)
+        const first = (yield* Effect.promise(() => firstRes.json())) as {
+          data: { id: string; code: string; expires: number }
+        }
+        expect(yield* srv.pairing.status(failPubBody.data.id)).toEqual({ state: "cancelled" })
+
         const before = Date.now()
         const addRes = yield* srv.req("/api/experimental/pair", {
           method: "POST",
@@ -552,17 +569,11 @@ describe("Devices Phase 1 real Effect server integration", () => {
         })
         const after = Date.now()
         expect(addRes.status).toBe(200)
-
-        // Duplicate name while a pending invitation reserves it is rejected with 409.
-        const dupRes = yield* srv.req("/api/experimental/pair", {
-          method: "POST",
-          headers: { authorization: PASSWORD_AUTH, "content-type": "application/json" },
-          body: JSON.stringify({ name: "gpu-box", workerOnly: true }),
-        })
-        expect(dupRes.status).toBe(409)
         const added = (yield* Effect.promise(() => addRes.json())) as {
           data: { id: string; code: string; expires: number }
         }
+        expect(added.data.id).not.toBe(first.data.id)
+        expect(yield* srv.pairing.status(first.data.id)).toEqual({ state: "cancelled" })
         expect(added.data.id).toMatch(/^pair_/)
         expect(added.data.code).toMatch(/^[A-Za-z0-9_-]{21}[AQgw]$/)
         expect(Number.isInteger(added.data.expires)).toBe(true)
@@ -584,6 +595,16 @@ describe("Devices Phase 1 real Effect server integration", () => {
         expect(yield* Effect.promise(() => workerStatus.json())).toEqual({
           data: { id: added.data.id, status: "pending" },
         })
+
+        // Once claimed mid-handshake, a duplicate name is rejected with 409.
+        const claimId = yield* srv.pairing.reserveP2p(added.data.id)
+        expect(claimId).toBeDefined()
+        const claimedDupRes = yield* srv.req("/api/experimental/pair", {
+          method: "POST",
+          headers: { authorization: PASSWORD_AUTH, "content-type": "application/json" },
+          body: JSON.stringify({ name: "gpu-box", workerOnly: true }),
+        })
+        expect(claimedDupRes.status).toBe(409)
 
         // The normal code is still active and redeemable.
         const redeemNormal = yield* srv.req(`/auth/connect/${normal.code}`, {
@@ -1751,7 +1772,8 @@ describe("Devices Phase 1 real Effect server integration", () => {
       )
       expect(yield* srv.devices.lookupByKey(phoneKey)).toBeUndefined()
 
-      // device_relays: [] disables relays.
+      // device_relays: [] disables relays without eagerly loading the native binding or reporting p2pError.
+      let noRelayLoads = 0
       const noRelaySrv = yield* bootRealEffectServer({ devicesFlag: true, deviceRelays: [] })
       yield* noRelaySrv.deviceP2p
         .attach({
@@ -1759,16 +1781,27 @@ describe("Devices Phase 1 real Effect server integration", () => {
           isServerReady: () => true,
         })
         .pipe(
-          Effect.provideService(P2p.Testing, { offline: false, load: async () => fakeBinding, watch: () => {} }),
+          Effect.provideService(P2p.Testing, {
+            offline: false,
+            load: async () => {
+              noRelayLoads += 1
+              return fakeBinding
+            },
+            loadError: () => "should not be reported",
+            watch: () => {},
+          }),
           Effect.provideService(Scope.Scope, noRelaySrv.serverScope),
         )
+      expect(noRelayLoads).toBe(0)
       expect(noRelaySrv.deviceP2p.relays()).toEqual([])
       const noRelayInfo = (yield* Effect.promise(() =>
         Effect.runPromise(noRelaySrv.req("/api/info", { headers: { authorization: PASSWORD_AUTH } })).then((r) =>
           r.json(),
         ),
-      )) as { experimental?: { devices?: { p2pPairing?: boolean } } }
+      )) as { experimental?: { devices?: { p2pPairing?: boolean; p2pError?: string } } }
       expect(noRelayInfo.experimental?.devices?.p2pPairing).toBe(false)
+      expect(noRelayInfo.experimental?.devices?.p2pError).toBeUndefined()
+
       expect(
         (
           yield* noRelaySrv.req("/api/experimental/pair", {
@@ -1894,13 +1927,15 @@ describe("Devices Phase 1 real Effect server integration", () => {
       expect(srv.deviceP2p.isAvailable()).toBe(false)
       const evictedInfo = (yield* Effect.promise(() =>
         Effect.runPromise(srv.req("/api/info", { headers: { authorization: PASSWORD_AUTH } })).then((r) => r.json()),
-      )) as { experimental?: { devices?: { p2pPairing?: boolean } } }
+      )) as { experimental?: { devices?: { p2pPairing?: boolean; p2pError?: string } } }
       expect(evictedInfo.experimental?.devices?.p2pPairing).toBe(false)
+      expect(evictedInfo.experimental?.devices?.p2pError).toBe("relay error: duplicate_login: replaced")
 
       yield* srv.deviceP2p.ensureBound()
       expect(binds).toBe(2)
       expect(srv.deviceP2p.isBound()).toBe(true)
       expect(srv.deviceP2p.isAvailable()).toBe(true)
+      expect(srv.deviceP2p.error()).toBeUndefined()
 
       // 11c. pairStatus returns dev_* id and platform for worker-only rows.
       yield* srv.devices.enrollP2pDevice({
@@ -1958,8 +1993,64 @@ describe("Devices Phase 1 real Effect server integration", () => {
         fetch(`${HttpServer.formatAddress(noP2p.address)}/api/info`, {
           headers: { authorization: PASSWORD_AUTH },
         }).then((r) => r.json()),
-      )) as { experimental?: { devices?: { p2pPairing?: boolean } } }
+      )) as { experimental?: { devices?: { p2pPairing?: boolean; p2pError?: string } } }
       expect(noP2pInfo.experimental?.devices?.p2pPairing).toBe(false)
+      expect(noP2pInfo.experimental?.devices?.p2pError).toBeUndefined()
+    }),
+  )
+
+  it.live("12. /api/info exposes p2pError on native binding load failure and loads lazily on relay reload", () =>
+    Effect.gen(function* () {
+      let currentRelays: ReadonlyArray<string> | undefined = []
+      const flagOverride = DevicesFlag.node.replace(
+        makeGlobalNode({
+          service: DevicesFlag.Service,
+          layer: Layer.succeed(
+            DevicesFlag.Service,
+            DevicesFlag.Service.of({
+              enabled: Effect.succeed(true),
+              relays: Effect.sync(() => currentRelays),
+            }),
+          ),
+          deps: [],
+        }),
+      )
+      const srv = yield* bootRealEffectServer({ devicesFlag: true, overrides: [flagOverride] })
+      let loads = 0
+      const loaded = Promise.withResolvers<void>()
+      yield* srv.deviceP2p
+        .attach({
+          emitConnection: (socket) => srv.rawServer.emit("connection", socket),
+          isServerReady: () => true,
+        })
+        .pipe(
+          Effect.provideService(P2p.Testing, {
+            offline: false,
+            load: async () => {
+              loads += 1
+              loaded.resolve()
+              return undefined
+            },
+            loadError: () => "GLIBC_2.36 not found",
+            watch: () => {},
+          }),
+          Effect.provideService(Scope.Scope, srv.serverScope),
+        )
+      expect(loads).toBe(0)
+      expect(srv.deviceP2p.error()).toBeUndefined()
+      yield* Effect.yieldNow
+
+      currentRelays = ["wss://relay.example/ws"]
+      yield* Context.get(srv.context, Bus.Service).publish(ConfigEvent.Updated, {})
+      yield* Effect.promise(() => loaded.promise)
+      yield* Effect.yieldNow
+      expect(loads).toBe(1)
+
+      const info = (yield* Effect.promise(() =>
+        Effect.runPromise(srv.req("/api/info", { headers: { authorization: PASSWORD_AUTH } })).then((r) => r.json()),
+      )) as { experimental?: { devices?: { p2pPairing?: boolean; p2pError?: string } } }
+      expect(info.experimental?.devices?.p2pPairing).toBe(false)
+      expect(info.experimental?.devices?.p2pError).toBe("GLIBC_2.36 not found")
     }),
   )
 })
