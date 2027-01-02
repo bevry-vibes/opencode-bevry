@@ -728,4 +728,35 @@ describe("SessionSearch", () => {
       expect(page.messages.map((m) => m.messageID)).toEqual([msg("01"), msg("03")])
     }),
   )
+
+  it.effect("surfaces assistant message errors in read output and omits error when absent", () =>
+    Effect.gen(function* () {
+      const { search, addSession, addMessages } = yield* setup
+      yield* addSession({ id: "a", title: "Failed turn" })
+      const failed = SessionMessage.Assistant.make({
+        id: msg("02"),
+        type: "assistant",
+        agent: Agent.defaultID,
+        model,
+        content: [],
+        error: { type: "api", message: "Model [provider model] is unavailable for this connection" },
+        time: { created: DateTime.makeUnsafe(NOW), completed: DateTime.makeUnsafe(NOW) },
+      })
+      yield* addMessages("a", [assistant("01", [textPart("ok")], NOW - 1_000), failed])
+
+      const compact = yield* search.read({ sessionID: ses("a"), direction: "after" })
+      expect(compact.messages[0]?.error).toBeUndefined()
+      expect("error" in (compact.messages[0] ?? {})).toBe(false)
+      expect(compact.messages[1]).toMatchObject({
+        messageID: msg("02"),
+        type: "assistant",
+        error: "Model [provider model] is unavailable for this connection",
+      })
+      expect("text" in (compact.messages[1] ?? {})).toBe(false)
+      expect("calls" in (compact.messages[1] ?? {})).toBe(false)
+
+      const full = yield* search.read({ sessionID: ses("a"), messageID: msg("02"), limit: 1, full: true })
+      expect(full.messages[0]?.error).toBe("Model [provider model] is unavailable for this connection")
+    }),
+  )
 })
