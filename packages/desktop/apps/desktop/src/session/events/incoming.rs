@@ -85,6 +85,13 @@ fn react_heard(s: &mut App, h: &crate::events::Heard, motion_wanted: bool, need_
                     (id, server, ids, gone)
                 });
             let gone = deleted.as_ref().is_some_and(|(_, _, _, gone)| *gone);
+            // Keep selection on the next row when the plugin or another client archives.
+            if e.ty == "session.archived" && let Some(id) = e.data["sessionID"].as_str().filter(|sid| !sid.is_empty())
+                && s.nav_surface() == crate::tabs::actions::NavSurface::Sessions
+            {
+                let uid = crate::tabs::session_uid(&crate::servers::runtime::active(s).clone(), id);
+                crate::shell::navigation::archive::select_next_if_current(s, &uid, tx);
+            }
             let reacted = s.react_live(e, tx);
             let (mut moved, mut pruned, mut marked_missing) = (false, false, false);
             if let Some((id, server, ids, _)) = deleted {

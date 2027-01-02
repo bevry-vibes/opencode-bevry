@@ -28,11 +28,6 @@ impl App {
         let archive_current = self.nav_current().as_deref() == Some(gone_key.as_str())
             || matches!(&*self.route, Route::Session { server, id: rid }
                 if !self.settings_open() && *server == here && self.ancestors(rid).any(|a| a == id));
-        let Some(info) = self.sessions.iter_mut().find(|s| s.id == id) else { return };
-        let at = opencode_kit::model::OptTimestamp::some(info.archived().unwrap_or(now));
-        info.set_archived(at);
-        let info = info.clone();
-        self.inbox_file(info);
         let session_list = self.session_list_surface();
         let tab = self.tabs.iter().find(|t| t.is(&here, id) && !t.is_draft()).map(crate::tabs::Tab::uid);
         let was = if session_list {
@@ -45,11 +40,19 @@ impl App {
             }
         };
         let close = if session_list { None } else { tab.as_deref() };
+        // Select the next row while the archived row is still in the list, so selection stays
+        // beside the archived row instead of falling back to another session or Home.
+        let moved_to_next = archive_current && crate::shell::navigation::archive::select_next_if_current(self, &gone_key, tx);
+        let Some(info) = self.sessions.iter_mut().find(|s| s.id == id) else { return };
+        let at = opencode_kit::model::OptTimestamp::some(info.archived().unwrap_or(now));
+        info.set_archived(at);
+        let info = info.clone();
+        self.inbox_file(info);
         if let Some(uid) = close {
             // Its page goes now, the tab next frame, on its springs (`tabs::strip_motion`).
             crate::tabs::strip_motion::close(self, uid, tx);
         } else {
-            if archive_current {
+            if archive_current && !moved_to_next {
                 self.go_home(tx);
             }
             let routed_family = matches!(&*self.route, Route::Session { server, id: rid }

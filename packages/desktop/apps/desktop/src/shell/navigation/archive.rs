@@ -36,18 +36,18 @@ pub fn animate_unless_switched(s: &App, before: &crate::Route, tx: &mut Tx) {
 }
 
 /// If `uid` (or one of its subagent descendants) is the currently selected row, moves selection
-/// to the next surviving row first.
-pub fn select_next_if_current(s: &mut App, uid: &str, tx: &mut Tx) {
+/// to the next surviving row first. Returns whether selection moved.
+pub fn select_next_if_current(s: &mut App, uid: &str, tx: &mut Tx) -> bool {
     let is_current = s.nav_current().as_deref() == Some(uid)
         || matches!(&*s.route, crate::Route::Session { server, id }
             if !s.settings_open() && s.ancestors(id).any(|anc| crate::tabs::session_uid(server, anc) == uid));
     if !is_current {
-        return;
+        return false;
     }
     let (_, view) = super::cached_view(s);
-    if let Some(next_uid) = next_after_removal(&view, uid) {
-        s.nav_select_uid(&next_uid, tx);
-    }
+    let Some(next_uid) = next_after_removal(&view, uid) else { return false };
+    s.nav_select_uid(&next_uid, tx);
+    true
 }
 
 /// Periodic navigation housekeeping: places the open session (`Placed`) and resurfaces hidden
