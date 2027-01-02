@@ -5,7 +5,7 @@
 - Naming: fork `opencode-bevry`, plugin `opencode-bevry-plugin` (same pattern as `isocast-bevry`).
 - One plugin, one fork: all Bevry OpenCode customisations live in the fork built-ins and `../opencode-bevry-plugin` ([bevry-vibes/opencode-bevry-plugin](https://github.com/bevry-vibes/opencode-bevry-plugin)). Upstream each as an individual PR, then remove it from both the plugin and the fork once merged.
 - Keep the plugin's shared logic in sync with the fork built-ins under `packages/desktop/plugins/` (`simple-archive`, `session-project`, `default-open`); the plugin id is `opencode-bevry-plugin` and it excludes the `local` channel used by this fork app.
-- Daily upkeep runs `scripts/bevry-daily-update.sh` via the "Bevry daily upstream sync" OpenCode automation; see `docs/fork-differences.md`.
+- Daily upkeep runs `scripts/bevry-daily-update.sh` via the "Daily upstream sync, rebuild, install" OpenCode automation; it also syncs and rebuilds the Tribler fork; see `docs/fork-differences.md`.
 
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client` (it also regenerates the Rust client's API files in `packages/cli-rs`, which needs `rustfmt`). Do not edit generated client files directly.
 - When adding or changing public `HttpApi` routes, check whether they belong in `CodeModeApi.allowed` (`packages/core/src/codemode/api.ts`) and run `bun run generate:api-skill` from `packages/core` (`bun run generate` in `packages/protocol` runs it too).

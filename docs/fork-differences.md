@@ -44,6 +44,6 @@ Bevry's OpenCode customisations live in exactly two places: this fork's built-in
 
 ## Fork-only maintenance
 
-- `scripts/bevry-daily-update.sh` is the daily sync entry point for this fork, `isocast-bevry`, `opencode-bevry-plugin`, and open PRs. It merges cleanly or aborts and reports conflicts, runs guardrails, pushes merged branches, rebuilds apps when app source changed, and flags plugin drift against the fork built-ins.
+- `scripts/bevry-daily-update.sh` is the daily sync entry point for this fork, `isocast-bevry`, `opencode-bevry-plugin`, open PRs, and the Tribler fork. It fast-forwards branches from origin, merges cleanly or aborts and reports conflicts, runs guardrails, pushes merged branches, rebuilds apps when app source changed, syncs/rebuilds/installs Tribler, and flags plugin drift against the fork built-ins. It runs through the single "Daily upstream sync, rebuild, install" OpenCode automation.
 - `scripts/bevry-app.sh` is fork-only packaging and is not intended for upstream.
 - Default branch `dev` follows upstream; upstream PR work stays on PR branches such as `plugin-prototypes`. When a customisation lands upstream, remove it from `packages/desktop/plugins` and from the plugin repo in the same sweep.

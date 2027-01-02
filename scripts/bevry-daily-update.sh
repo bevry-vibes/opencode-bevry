@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Daily sync for Bevry's OpenCode fork, Isocast fork, opencode-bevry-plugin, and open PRs.
-# Run manually or via the "Bevry daily upstream sync" OpenCode automation.
-# It fetches upstream, merges cleanly or aborts conflicts, runs checks, pushes
-# merged branches, rebuilds/installs fork apps when app source changed, syncs
-# and checks opencode-bevry-plugin against the fork built-ins, and prints a summary.
+# Daily upstream sync, rebuild, and install for Bevry's OpenCode fork, Isocast fork,
+# opencode-bevry-plugin, open PRs, and the Tribler fork.
+# Run manually or via the "Daily upstream sync, rebuild, install" OpenCode automation.
+# It fast-forwards branches from origin, fetches upstream, merges cleanly or aborts
+# conflicts, runs checks, pushes merged branches, rebuilds/installs fork apps when
+# source changed, syncs and builds/installs the Tribler fork, syncs and checks
+# opencode-bevry-plugin against the fork built-ins, and prints a summary.
 # Exit status is non-zero when a sync, check, build, or PR issue needs attention.
 # If the local plugin has been updated to match changed fork built-ins, run with
 # --mark-plugin-synced to refresh the recorded fingerprints.
@@ -15,6 +17,7 @@ export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeou
 ROOT="${BEVRY_PROJECTS_ROOT:-/Users/balupton/Projects/vibes}"
 OPENCODE="$ROOT/opencode-bevry"
 ISOCAST="$ROOT/isocast-bevry"
+TRIBLER="$ROOT/tribler"
 PLUGIN="$ROOT/opencode-bevry-plugin"
 PLUGIN_LINK="$HOME/Library/Application Support/rune-opencode/plugins/opencode-bevry-plugin"
 STATE="${OPENCODE_BEVRY_STATE:-$HOME/Library/Caches/opencode-bevry}"
@@ -40,10 +43,13 @@ repo_clean() { [ -z "$(git -C "$1" status --porcelain 2>/dev/null)" ]; }
 current_branch() { git -C "$1" symbolic-ref --short HEAD 2>/dev/null || true; }
 
 # Merge an upstream ref into a branch, switching to it only when the worktree
-# is clean. Returns 0 when already up to date, 10 when it merged, 2 on failure.
+# is clean. Fast-forwards local branch refs that only lag origin first, so
+# commits pushed elsewhere are kept before the upstream merge. Returns 0 when
+# already up to date, 10 when it merged, 2 on failure.
 merge_upstream() {
   local repo="$1" label="$2" branch="$3" upstream="$4"
-  local cur
+  shift 4
+  local cur ref
   cur=$(current_branch "$repo")
   if [ "$cur" != "$branch" ]; then
     if ! repo_clean "$repo"; then
@@ -59,6 +65,22 @@ merge_upstream() {
     problem "$label: dirty worktree on $branch; skipped sync"
     return 2
   fi
+  for ref in "$@"; do
+    git -C "$repo" rev-parse --verify --quiet "$ref^{commit}" >/dev/null || continue
+    if git -C "$repo" merge-base --is-ancestor "$branch" "$ref" 2>/dev/null; then
+      if [ "$(git -C "$repo" rev-parse "$branch")" != "$(git -C "$repo" rev-parse "$ref")" ]; then
+        if git -C "$repo" merge --ff-only "$ref" >/dev/null 2>&1; then
+          ok "$label: fast-forwarded $branch to $ref"
+        else
+          problem "$label: could not fast-forward $branch to $ref"
+          return 2
+        fi
+      fi
+    elif ! git -C "$repo" merge-base --is-ancestor "$ref" "$branch" 2>/dev/null; then
+      problem "$label: $branch diverged from $ref; resolve manually"
+      return 2
+    fi
+  done
   if ! git -C "$repo" rev-parse --verify --quiet "$upstream^{commit}" >/dev/null; then
     problem "$label: missing upstream ref $upstream"
     return 2
@@ -102,7 +124,7 @@ sync_opencode() {
   git -C "$OPENCODE" fetch --prune --quiet origin || problem "opencode-bevry: fetch origin failed"
 
   local rc=0
-  merge_upstream "$OPENCODE" "opencode-bevry" dev upstream/dev || rc=$?
+  merge_upstream "$OPENCODE" "opencode-bevry" dev upstream/dev origin/dev || rc=$?
   if [ "$rc" -ne 2 ]; then
     if run_guardrails "$OPENCODE" "opencode-bevry" "guardrails-opencode"; then
       local ahead
@@ -120,7 +142,7 @@ sync_opencode() {
   fi
 
   local pr_rc=0
-  merge_upstream "$OPENCODE" "opencode-bevry PR #76917" plugin-prototypes upstream/dev || pr_rc=$?
+  merge_upstream "$OPENCODE" "opencode-bevry PR #76917" plugin-prototypes upstream/dev balupton/plugin-prototypes origin/plugin-prototypes || pr_rc=$?
   if [ "$pr_rc" -ne 2 ]; then
     if run_guardrails "$OPENCODE" "opencode-bevry PR #76917" "guardrails-opencode-pr"; then
       local pr_head balupton_head origin_head
@@ -222,7 +244,7 @@ sync_isocast() {
   git -C "$ISOCAST" fetch --prune --quiet origin || problem "isocast-bevry: fetch origin failed"
 
   local rc=0
-  merge_upstream "$ISOCAST" "isocast-bevry" main upstream/main || rc=$?
+  merge_upstream "$ISOCAST" "isocast-bevry" main upstream/main origin/main || rc=$?
   if [ "$rc" -ne 2 ]; then
     local ahead
     ahead=$(git -C "$ISOCAST" rev-list --count origin/main..main 2>/dev/null || echo 0)
@@ -389,7 +411,27 @@ check_local_plugin() {
   fi
 }
 
-echo "== Bevry daily upstream sync — $(date '+%Y-%m-%d %H:%M:%S %Z') =="
+sync_tribler() {
+  echo
+  echo "-- tribler --"
+  if [ ! -d "$TRIBLER/.git" ]; then
+    problem "tribler: repository missing at $TRIBLER"
+    return
+  fi
+  if ! repo_clean "$TRIBLER"; then
+    problem "tribler: dirty worktree; skipped sync, rebuild, and install"
+    return
+  fi
+  local rc=0
+  /bin/bash "$TRIBLER/scripts/daily_update_build_install.sh" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    ok "tribler: synced, rebuilt, and installed when changed"
+  else
+    problem "tribler: sync, rebuild, or install failed (exit $rc)"
+  fi
+}
+
+echo "== Daily upstream sync, rebuild, install — $(date '+%Y-%m-%d %H:%M:%S %Z') =="
 
 # Only run when every local worktree is clean; otherwise make no changes at all.
 DIRTY=()
@@ -421,6 +463,7 @@ sync_opencode
 sync_isocast
 sync_plugin_repo
 check_local_plugin
+sync_tribler
 
 echo
 echo "== Summary =="
