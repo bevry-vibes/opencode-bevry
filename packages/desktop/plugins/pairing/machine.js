@@ -1,7 +1,7 @@
 // The pairing page (Desktop's `machine.ts`): the remote access setting, the Pair a device
 // dialog, and the display sleep setting. When the `devices` flag is off, Pair a device turns
 // remote access on automatically (legacy behavior). When `devices` is on, Pair a device never
-// auto-enables remote access: it mirrors the CLI layout (ordered URLs, QR, four words), cancels
+// auto-enables remote access: it mirrors the CLI layout (ordered URLs, QR, pairing code), cancels
 // superseded or closed pairing invitations, and transitions cleanly on `paired` or `guess_limit`
 // without auto-regenerating burned codes. `issued` is the last attempt handed out; each request
 // and timer carries its attempt, and a stale one changes nothing.
@@ -105,13 +105,12 @@ machine.orderUrls = function (urls, customAddress) {
     return ordered;
 };
 
-// QR URLs: reachable (non-loopback) URLs when any exist, otherwise loopback URLs.
+// QR URLs: reachable (non-loopback) URLs only, so scanning devices do not dial themselves.
 machine.qrUrls = function (orderedUrls) {
     if (!Array.isArray(orderedUrls) || orderedUrls.length === 0) {
         return [];
     }
-    const reachable = orderedUrls.filter((u) => !machine.isLoopbackUrl(u));
-    return reachable.length > 0 ? reachable : orderedUrls.slice();
+    return orderedUrls.filter((u) => !machine.isLoopbackUrl(u));
 };
 
 machine.isLoopbackOnly = function (orderedUrls) {
@@ -819,9 +818,11 @@ machine.step = function (s, e) {
             s.dialog = {
                 status: "ready",
                 id: typeof e.id === "string" && e.id.length > 0 ? e.id : null,
-                words: e.words === true,
+                p2p: e.p2p === true,
+                relayUnavailable: e.relayUnavailable === true,
                 address: primary,
                 urls: orderedUrls,
+                relays: Array.isArray(e.relays) ? e.relays : [],
                 links,
                 hostname: typeof e.hostname === "string" && e.hostname.length > 0 ? e.hostname : null,
                 code: e.code,

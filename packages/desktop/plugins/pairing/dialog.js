@@ -1,4 +1,4 @@
-// Lazily loaded Pair a device dialog (QR code, links, four-word code, countdown, address editor,
+// Lazily loaded Pair a device dialog (QR code, links, pairing code, countdown, address editor,
 // paired/cancelled states, and retry states). Deferred until the user opens the Pair a device dialog.
 
 const ui = require("@opencode/ui");
@@ -114,7 +114,6 @@ function render(v, ctrl) {
     const { I18n, Dialog, System, Qr, rev, addressEditor } = ctrl;
     const uiState = ctrl.ui;
     const machine = ctrl.getMachine();
-    const devicesMode = s.devices === true;
 
     function close() {
         uiState.editing = false;
@@ -236,19 +235,28 @@ function render(v, ctrl) {
     const copyView = ctrl.copyView(url);
     const wordsCopyView = ctrl.wordsCopyView(code);
     if (d.status === "ready") {
-        if (devicesMode) {
+        if (d.p2p === true) {
             // CLI layout: links (tunnel first, LAN, then loopback), QR code (reachable URLs if any,
-            // else loopback), four words prominently below the QR with copy button, and inline note
+            // else loopback), pairing code prominently below the QR with copy button, and inline note
             // when only loopback URLs exist.
             const orderedUrls = Array.isArray(d.urls) ? d.urls : d.address ? [d.address] : [];
             const links = Array.isArray(d.links) && d.links.length > 0 ? d.links : d.url ? [d.url] : [];
             const qrTargets = machine.qrUrls(orderedUrls);
-            const qrPayload = {
-                code: d.code,
-                urls: qrTargets.length > 0 ? qrTargets : d.address ? [d.address] : [],
-            };
+            const qrPayload = { code: d.code };
+            if (qrTargets.length > 0) {
+                qrPayload.urls = qrTargets;
+            }
             if (d.hostname) {
                 qrPayload.name = d.hostname;
+            }
+            const relays = Array.isArray(d.relays)
+                ? d.relays.map((r) => (typeof r === "string" ? r.trim() : "")).filter((r) => r.length > 0)
+                : [];
+            if (
+                relays.length > 0 &&
+                !(relays.length === 1 && relays[0].replace(/\/+$/, "") === "wss://p2p.anoma.ly/ws")
+            ) {
+                qrPayload.relays = relays;
             }
             if (links.length > 0) {
                 body.push(
@@ -285,7 +293,7 @@ function render(v, ctrl) {
                     ]),
                 ])
             );
-            // Prominent four-word pairing code below the QR with a dedicated Copy button.
+            // Prominent pairing code below the QR with a dedicated Copy button.
             body.push(
                 ui.row(
                     {
@@ -338,9 +346,74 @@ function render(v, ctrl) {
                     })
                 );
             }
+        } else if (d.relayUnavailable === true) {
+            const orderedUrls = Array.isArray(d.urls) ? d.urls : d.address ? [d.address] : [];
+            const links = Array.isArray(d.links) && d.links.length > 0 ? d.links : d.url ? [d.url] : [];
+            const loopbackOnly = machine.isLoopbackOnly(orderedUrls);
+            const qrTargets = loopbackOnly ? [] : machine.qrUrls(orderedUrls);
+            body.push(
+                ui.text(I18n.T("relay.unavailable"), {
+                    key: "pairing-relay-unavailable",
+                    size: 13,
+                    weight: "regular",
+                    lineHeight: 20,
+                    color: "status-warning",
+                    role: "status",
+                    wrap: true,
+                })
+            );
+            if (links.length > 0) {
+                body.push(
+                    ui.col(
+                        {
+                            key: "pairing-links",
+                            w: "full",
+                            radius: 6,
+                            fill: "surface-1",
+                            px: 12,
+                            py: 8,
+                            gap: 4,
+                        },
+                        links.map((link, idx) =>
+                            ui.text(link, {
+                                key: `pairing-link-${idx}`,
+                                size: 12,
+                                weight: "regular",
+                                lineHeight: 16,
+                                color: idx === 0 ? "text-chrome" : "text-muted",
+                                mono: true,
+                                selectable: true,
+                                wrap: true,
+                            })
+                        )
+                    )
+                );
+            }
+            if (qrTargets.length > 0) {
+                const qr = Qr.Encode(JSON.stringify({ code: d.code, urls: qrTargets, p2p: false }));
+                body.push(
+                    frame({ h: 280, fill: "bg-base", role: "img", label: I18n.T("qr") }, [
+                        ui.box({ w: 240, h: 240, fill: ui.hex("#ffffff") }, [
+                            ui.icon(qr.icon, { size: 240, color: ui.hex("#000000") }),
+                        ]),
+                    ])
+                );
+            }
+            if (loopbackOnly) {
+                body.push(
+                    ui.text(I18n.T("loopback.note"), {
+                        key: "pairing-loopback-note",
+                        size: 12,
+                        weight: "regular",
+                        lineHeight: 16,
+                        color: "text-muted",
+                        wrap: true,
+                    })
+                );
+            }
         } else {
             // Flag-off legacy layout: unchanged.
-            const qr = Qr.Encode(JSON.stringify({ code: d.code, urls: [d.address] }));
+            const qr = Qr.Encode(JSON.stringify({ code: d.code, urls: [d.address], p2p: false }));
             body.push(
                 frame({ fill: "bg-base", role: "img", label: I18n.T("qr") }, [
                     ui.box({ w: 320, h: 320, fill: ui.hex("#ffffff") }, [

@@ -22,7 +22,7 @@ import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import type { ImageRequest, ImageResult } from "@opencode/schema/generate"
 import { Global } from "@opencode/util/global"
 import { Deferred, Effect, Layer, Schedule, Stream } from "effect"
-import { makeWorker } from "./fixture/machine-worker"
+import { enrollWorker, makeWorker } from "./fixture/machine-worker"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
@@ -174,8 +174,10 @@ const registered = Tool.Service.use((registry) => registry.list()).pipe(
   Effect.map((tools) =>
     tools.some(
       (tool) =>
-        tool.name === ImageGenerateTool.name &&
-        typeof tool.options?.codemode === "object" &&
+        tool.id === ImageGenerateTool.name &&
+        tool.name === "image" &&
+        tool.options?.namespace === "generate" &&
+        typeof tool.options.codemode === "object" &&
         tool.options.codemode.pinned === true,
     ),
   ),
@@ -385,8 +387,8 @@ describe("generate_image", () => {
         model.capabilities.input = ["text", "image"]
       })
       const machines = yield* Machines.Service
-      const id = yield* machines.add("win")
-      const worker = yield* makeWorker({ connect: (c) => machines.connect(id, c) }, undefined, {
+      const id = yield* enrollWorker("win")
+      const worker = yield* makeWorker({ connect: (c) => machines.connect(id, c) }, {
         os: "win32",
         home: "C:\\Users\\worker",
         shell: "pwsh",

@@ -2,7 +2,7 @@ export { Devices } from "./devices.js"
 export type {
   ClientDevice,
   CreateTokenClientInput,
-  DeviceKind,
+  DeviceCapability,
   DeviceListItem,
   EnrollError,
   EnrollP2pDeviceInput,
@@ -11,10 +11,5 @@ export type {
   LegacyTokenDevice,
   RevocationEvent,
   RevocationHook,
-  WorkerEnrollInput,
-  WorkerSummary,
 } from "./devices.js"
-export {
-  DeviceClientTable,
-  DeviceLegacyTokenTable,
-} from "./sql.js"
+export { DeviceTable } from "./sql.js"

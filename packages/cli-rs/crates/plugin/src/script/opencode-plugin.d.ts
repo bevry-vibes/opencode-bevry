@@ -1529,7 +1529,7 @@ declare module "opencode:plugin" {
       }
       subagent_depth?: number
       location_idle_timeout?: string | false
-      device_relays?: string[] | false
+      device_relays?: string[]
       policies?: Array<{
         action: "provider.use" | "tool.use" | "experimental.tool.auto" | "experimental.permission.save" | "experimental.server.pair" | "integration.connect" | "integration.use" | "mcp.use" | "skill.use" | "plugin.use" | "websearch.use"
         resource: string
@@ -1744,11 +1744,7 @@ declare module "opencode:plugin" {
 
   export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExternal
 
-  export type DeviceAddResult = {
-    id: string
-    code: string
-    expires_in: number
-  }
+  export type DeviceCapability = "client" | "worker"
 
   export type DeviceFileEntry = {
     path: string
@@ -1763,8 +1759,9 @@ declare module "opencode:plugin" {
   export type DeviceInfo = {
     id: string
     name?: string | null
-    role: string
-    kind: DeviceKind
+    workerName?: string | null
+    capability: DeviceCapability
+    legacy?: boolean | null
     platform?: string | null
     pairedAt?: number | null
     lastSeen?: number | null
@@ -1773,9 +1770,21 @@ declare module "opencode:plugin" {
     runningProcesses?: number | null
   }
 
-  export type DeviceKind = "worker" | "client" | "legacy"
+  export type DevicePairJoinResult = {
+    id: string
+    name: string
+    serverPub: string
+  }
 
-  export type DevicePairState = "pending" | "paired" | "cancelled" | "expired" | "guess_limit" | "policy"
+  export type DevicePairResult = {
+    id: string
+    code: string
+    expires: number
+    serverPub?: string | null
+    p2pPublished?: boolean | null
+  }
+
+  export type DevicePairState = "pending" | "paired" | "cancelled" | "expired" | "policy"
 
   export type DevicePairStatus = {
     id: string
@@ -1783,14 +1792,17 @@ declare module "opencode:plugin" {
     device?: DeviceSummary | null
   }
 
+  export type DeviceSelfKeyResult = {
+    id: string
+    serverPub: string
+    serverPeerId: string
+    relays: string[]
+  }
+
   export type DeviceStatus = {
-    type: "unpaired"
-  } | {
     type: "offline"
   } | {
     type: "online"
-    os?: string
-    arch?: string
     version?: string
     connection?: DeviceTransport
   } | {
@@ -1801,8 +1813,7 @@ declare module "opencode:plugin" {
   export type DeviceSummary = {
     id: string
     name?: string | null
-    role: string
-    kind: DeviceKind
+    capability: DeviceCapability
     platform?: string | null
   }
 
@@ -1813,23 +1824,7 @@ declare module "opencode:plugin" {
       rtt?: number | "Infinity" | "-Infinity" | "NaN"
     }
   } | {
-    type: "websocket"
-  } | {
     type: "http"
-  } | {
-    type: "blood-p2p"
-    route?: {
-      path: "direct" | "relayed"
-      rtt: number | "Infinity" | "-Infinity" | "NaN"
-    }
-  }
-
-  export type DeviceUpdateResult = {
-    device: string
-    version: MachineVersion
-    state: MachineUpdateState
-    runningProcesses?: number
-    activeForwards?: number
   }
 
   export type EventID = string
@@ -2578,12 +2573,6 @@ declare module "opencode:plugin" {
     type: "protocol-error"
   }
 
-  export type MachineUpdateMode = "drain" | "force"
-
-  export type MachineUpdateState = "downloading" | "draining" | "restarting" | "up-to-date"
-
-  export type MachineVersion = string
-
   export type McpAppCallResult = {
     isError: boolean
     content: Array<Record<string, unknown>>
@@ -2845,8 +2834,10 @@ declare module "opencode:plugin" {
   export type PairingCode = {
     code: string
     expires_in: number
-    id?: string | null
-    words?: boolean | null
+    experimental?: {
+      id?: string | null
+      p2pPublished?: boolean | null
+    } | null
   }
 
   export type PairingSession = {
@@ -3285,13 +3276,14 @@ declare module "opencode:plugin" {
     }
     capabilities?: {
       persistentPty?: boolean | null
+    } | null
+    experimental?: {
       devices?: {
         management?: boolean | null
         p2pPairing?: boolean | null
         relays?: string[] | null
       } | null
     } | null
-    relays?: string[] | null
   }
 
   export type SessionAgentSelected = _Event2<"session.agent.selected", {
@@ -5168,9 +5160,6 @@ declare module "opencode:plugin" {
         }) => Promise<void>
       }
       device: {
-        add: (input: {
-          name: string
-        }) => Promise<DeviceAddResult>
         file: {
           list: (input: {
             path: string
@@ -5187,11 +5176,13 @@ declare module "opencode:plugin" {
         remove: (input: {
           id: string
         }) => Promise<void>
-        update: (input: {
-          id: string
-          version?: string
-          mode?: MachineUpdateMode
-        }) => Promise<DeviceUpdateResult>
+        self: {
+          key: (input: {
+            key: string
+            name?: string
+            platform?: string
+          }) => Promise<DeviceSelfKeyResult>
+        }
       }
       file: {
         unwatch: (input: {
@@ -5369,6 +5360,17 @@ declare module "opencode:plugin" {
         cancel: (input: {
           id: string
         }) => Promise<void>
+        create: (input?: {
+          name?: string
+          workerOnly?: boolean
+        }) => Promise<DevicePairResult>
+        join: (input: {
+          code: string
+          key: string
+          sig: string
+          name?: string
+          platform?: string
+        }) => Promise<DevicePairJoinResult>
         status: (input: {
           id: string
         }) => Promise<DevicePairStatus>

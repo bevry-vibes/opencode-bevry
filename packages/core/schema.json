@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ff479494-b348-4e34-b026-b15cc2a1d78f",
-  "prevIds": ["31328d57-9368-4733-a5fb-37f9ae814dda"],
+  "id": "f44fb5fa-664c-4d37-87d9-769e031ed6c3",
+  "prevIds": ["d315d4c2-1cb5-4403-9355-12a52ab86f47"],
   "ddl": [
     {
       "name": "account_state",
@@ -45,11 +45,7 @@
       "entityType": "tables"
     },
     {
-      "name": "device_client",
-      "entityType": "tables"
-    },
-    {
-      "name": "device_legacy_token",
+      "name": "device",
       "entityType": "tables"
     },
     {
@@ -70,10 +66,6 @@
     },
     {
       "name": "kv",
-      "entityType": "tables"
-    },
-    {
-      "name": "machine",
       "entityType": "tables"
     },
     {
@@ -643,12 +635,32 @@
       "table": "automation"
     },
     {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "last_outcome_at",
+      "entityType": "columns",
+      "table": "automation"
+    },
+    {
       "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
       "name": "last_output",
+      "entityType": "columns",
+      "table": "automation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "last_delivery_session_id",
       "entityType": "columns",
       "table": "automation"
     },
@@ -1040,7 +1052,7 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
     },
     {
       "type": "text",
@@ -1050,7 +1062,7 @@
       "generated": null,
       "name": "name",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
     },
     {
       "type": "text",
@@ -1058,9 +1070,19 @@
       "autoincrement": false,
       "default": null,
       "generated": null,
-      "name": "role",
+      "name": "capability",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "worker_name",
+      "entityType": "columns",
+      "table": "device"
     },
     {
       "type": "text",
@@ -1070,7 +1092,7 @@
       "generated": null,
       "name": "platform",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
     },
     {
       "type": "text",
@@ -1080,7 +1102,7 @@
       "generated": null,
       "name": "key",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
     },
     {
       "type": "text",
@@ -1090,7 +1112,27 @@
       "generated": null,
       "name": "token_hash",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "name": "legacy",
+      "entityType": "columns",
+      "table": "device"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_revoked",
+      "entityType": "columns",
+      "table": "device"
     },
     {
       "type": "integer",
@@ -1100,77 +1142,17 @@
       "generated": null,
       "name": "time_created",
       "entityType": "columns",
-      "table": "device_client"
+      "table": "device"
     },
     {
       "type": "integer",
-      "notNull": true,
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
       "name": "time_last_seen",
       "entityType": "columns",
-      "table": "device_client"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "id",
-      "entityType": "columns",
-      "table": "device_legacy_token"
-    },
-    {
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "token_hash",
-      "entityType": "columns",
-      "table": "device_legacy_token"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "user_agent",
-      "entityType": "columns",
-      "table": "device_legacy_token"
-    },
-    {
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "first_seen",
-      "entityType": "columns",
-      "table": "device_legacy_token"
-    },
-    {
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "last_seen",
-      "entityType": "columns",
-      "table": "device_legacy_token"
-    },
-    {
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "revoked_at",
-      "entityType": "columns",
-      "table": "device_legacy_token"
+      "table": "device"
     },
     {
       "type": "text",
@@ -1501,36 +1483,6 @@
       "name": "time_updated",
       "entityType": "columns",
       "table": "kv"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "id",
-      "entityType": "columns",
-      "table": "machine"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "key",
-      "entityType": "columns",
-      "table": "machine"
-    },
-    {
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "time_created",
-      "entityType": "columns",
-      "table": "machine"
     },
     {
       "type": "text",
@@ -3446,15 +3398,8 @@
     {
       "columns": ["id"],
       "nameExplicit": false,
-      "name": "device_client_pk",
-      "table": "device_client",
-      "entityType": "pks"
-    },
-    {
-      "columns": ["id"],
-      "nameExplicit": false,
-      "name": "device_legacy_token_pk",
-      "table": "device_legacy_token",
+      "name": "device_pk",
+      "table": "device",
       "entityType": "pks"
     },
     {
@@ -3490,13 +3435,6 @@
       "nameExplicit": false,
       "name": "kv_pk",
       "table": "kv",
-      "entityType": "pks"
-    },
-    {
-      "columns": ["id"],
-      "nameExplicit": false,
-      "name": "machine_pk",
-      "table": "machine",
       "entityType": "pks"
     },
     {
@@ -3724,6 +3662,20 @@
     {
       "columns": [
         {
+          "value": "worker_name",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "name": "device_worker_name_idx",
+      "entityType": "indexes",
+      "table": "device"
+    },
+    {
+      "columns": [
+        {
           "value": "key",
           "isExpression": false
         }
@@ -3731,9 +3683,9 @@
       "isUnique": true,
       "where": null,
       "origin": "manual",
-      "name": "device_client_key_idx",
+      "name": "device_key_idx",
       "entityType": "indexes",
-      "table": "device_client"
+      "table": "device"
     },
     {
       "columns": [
@@ -3745,23 +3697,9 @@
       "isUnique": true,
       "where": null,
       "origin": "manual",
-      "name": "device_client_token_hash_idx",
+      "name": "device_token_hash_idx",
       "entityType": "indexes",
-      "table": "device_client"
-    },
-    {
-      "columns": [
-        {
-          "value": "token_hash",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "name": "device_legacy_token_hash_idx",
-      "entityType": "indexes",
-      "table": "device_legacy_token"
+      "table": "device"
     },
     {
       "columns": [
@@ -3862,20 +3800,6 @@
       "name": "job_id_idx",
       "entityType": "indexes",
       "table": "job"
-    },
-    {
-      "columns": [
-        {
-          "value": "key",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "name": "machine_key_idx",
-      "entityType": "indexes",
-      "table": "machine"
     },
     {
       "columns": [
@@ -4186,18 +4110,114 @@
     {
       "columns": [
         {
-          "value": "parent_id",
+          "value": "time_updated",
           "isExpression": false
         },
         {
-          "value": "time_updated",
+          "value": "id",
           "isExpression": false
         }
       ],
       "isUnique": false,
       "where": null,
       "origin": "manual",
-      "name": "session_v2_parent_time_updated_idx",
+      "name": "session_v2_time_updated_id_idx",
+      "entityType": "indexes",
+      "table": "session_v2"
+    },
+    {
+      "columns": [
+        {
+          "value": "parent_id",
+          "isExpression": false
+        },
+        {
+          "value": "time_updated",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "session_v2_parent_updated_id_idx",
+      "entityType": "indexes",
+      "table": "session_v2"
+    },
+    {
+      "columns": [
+        {
+          "value": "project_id",
+          "isExpression": false
+        },
+        {
+          "value": "parent_id",
+          "isExpression": false
+        },
+        {
+          "value": "time_updated",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "session_v2_project_parent_updated_id_idx",
+      "entityType": "indexes",
+      "table": "session_v2"
+    },
+    {
+      "columns": [
+        {
+          "value": "directory",
+          "isExpression": false
+        },
+        {
+          "value": "parent_id",
+          "isExpression": false
+        },
+        {
+          "value": "time_updated",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "session_v2_directory_parent_updated_id_idx",
+      "entityType": "indexes",
+      "table": "session_v2"
+    },
+    {
+      "columns": [
+        {
+          "value": "fork_session_id",
+          "isExpression": false
+        },
+        {
+          "value": "time_updated",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"session_v2\".\"fork_session_id\" is not null",
+      "origin": "manual",
+      "name": "session_v2_fork_idx",
       "entityType": "indexes",
       "table": "session_v2"
     },

@@ -5,8 +5,8 @@ import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
 import {
   deviceDisplayName,
-  deviceRoleLabel,
   ensureDeviceClient,
+  isWorkerDevice,
   plural,
   reportDeviceError,
   type DeviceClient,
@@ -50,9 +50,9 @@ export function removalWarnings(device: DeviceInfo | undefined): Array<string> {
     warnings.push("This is the current device. Removing it will immediately disconnect this session.")
   }
   const running = device.runningProcesses ?? 0
-  if (deviceRoleLabel(device) === "worker" && running > 0) {
+  if (isWorkerDevice(device) && running > 0) {
     warnings.push(
-      `Worker ${JSON.stringify(device.id)} has ${plural(running, "running process", "running processes")} that will be stopped immediately.`,
+      `Worker ${JSON.stringify(device.workerName ?? device.id)} has ${plural(running, "running process", "running processes")} that will be stopped immediately.`,
     )
   }
   return warnings
@@ -69,7 +69,7 @@ export const runDeviceRemove = Effect.fn("cli.device.remove.run")(function* (
       try: (signal) => client.list({ signal }),
       catch: (cause) => cause,
     })
-    const target = devices.find((device) => device.id === input.id)
+    const target = devices.find((device) => device.id === input.id || device.workerName === input.id)
     const warnings = removalWarnings(target)
     if (!prompt.interactive()) {
       for (const warning of warnings) output.stderr(warning)
@@ -99,12 +99,12 @@ export const runDeviceRemove = Effect.fn("cli.device.remove.run")(function* (
 })
 
 const handler = Effect.fn("cli.device.remove")(function* (
-  input: Runtime.Input<typeof Commands.commands.device.commands.remove>,
+  input: Runtime.Input<typeof Commands.commands.link.commands.remove>,
 ) {
   const client = yield* ensureDeviceClient()
   yield* runDeviceRemove(client, input)
 })
 
-export default Runtime.handler(Commands.commands.device.commands.remove, (input) =>
+export default Runtime.handler(Commands.commands.link.commands.remove, (input) =>
   handler(input).pipe(Effect.catch((error) => reportDeviceError(error, input.id))),
 )

@@ -8,12 +8,6 @@ import { DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
 import { Link } from "../ui/link"
 import { errorMessage } from "../util/error"
 
-const FOUR_WORD_CODE = /^[a-z]+-[a-z]+-[a-z]+-[a-z]+$/
-
-export function isFourWordCode(code: string) {
-  return FOUR_WORD_CODE.test(code)
-}
-
 function isLoopback(hostname: string) {
   const host = hostname.replace(/\.$/, "").toLowerCase()
   if (host === "localhost" || host === "::1" || host === "[::1]" || host.endsWith(".localhost")) return true
@@ -25,25 +19,55 @@ function isLoopback(hostname: string) {
   )
 }
 
+const DEFAULT_RELAY_URL = "wss://p2p.anoma.ly/ws"
+
+function customRelays(relays?: ReadonlyArray<string>) {
+  if (!relays) return undefined
+  const cleaned = relays.map((url) => url.trim()).filter(Boolean)
+  if (cleaned.length === 0) return undefined
+  if (cleaned.length === 1 && cleaned[0]?.replace(/\/+$/, "") === DEFAULT_RELAY_URL) return undefined
+  return cleaned
+}
+
 export function buildPairView(
-  server: { readonly urls: ReadonlyArray<string> },
-  pairing: { readonly code: string; readonly expires_in: number; readonly words?: boolean },
+  server: {
+    readonly urls: ReadonlyArray<string>
+    readonly experimental?: {
+      readonly devices?: { readonly p2pPairing?: boolean; readonly relays?: ReadonlyArray<string> }
+    }
+  },
+  pairing: {
+    readonly code: string
+    readonly expires_in: number
+    readonly experimental?: { readonly id?: string; readonly p2pPublished?: boolean }
+  },
 ) {
-  const fourWords = pairing.words === true || isFourWordCode(pairing.code)
+  const p2pPairing = server.experimental?.devices?.p2pPairing === true
+  const p2pPublished = pairing.experimental?.p2pPublished
+  const devices = p2pPublished ?? p2pPairing
+  const relayUnavailable = p2pPairing && p2pPublished === false
+  const relays = devices ? customRelays(server.experimental?.devices?.relays) : undefined
   const link = (url: string) => new URL(`/auth/connect/${pairing.code}`, url).href
   const local = server.urls[0] ? new URL(server.urls[0]) : undefined
   if (local) local.hostname = "localhost"
   const links = server.urls.map(link)
-  const remote = server.urls.filter((url) => !isLoopback(new URL(url).hostname))
-  const qrUrls = remote.length > 0 ? remote : server.urls
-  const qrPayload = fourWords
-    ? qrUrls.length > 0
-      ? JSON.stringify({ code: pairing.code, urls: qrUrls })
+  const remote = server.urls
+    .map((url) => new URL(url))
+    .filter((url) => !isLoopback(url.hostname))
+    .map((url) => url.origin)
+  const qrPayload =
+    devices || remote.length > 0
+      ? JSON.stringify({
+          code: pairing.code,
+          ...(remote.length > 0 ? { urls: remote } : {}),
+          ...(relays ? { relays } : {}),
+          ...(!devices ? { p2p: false } : {}),
+        })
       : undefined
-    : links[0]
   return {
     code: pairing.code,
-    fourWords,
+    devices,
+    relayUnavailable,
     links,
     qrPayload,
     localhost: local ? link(local.href) : undefined,
@@ -80,7 +104,12 @@ export function DialogPair() {
           <text fg={theme.text.muted} wrapMode="word">
             Open a link to connect. Links work once and expire in {value.minutes} minutes.
           </text>
-          <Show when={!value.fourWords && value.localhost}>
+          <Show when={value.relayUnavailable}>
+            <text fg={theme.text.feedback.warning.base} wrapMode="word">
+              Could not reach the P2P relay. Use a direct link to connect.
+            </text>
+          </Show>
+          <Show when={!value.devices && value.localhost}>
             {(url) => (
               <box>
                 <text fg={theme.text.muted}>This device</text>
@@ -100,7 +129,7 @@ export function DialogPair() {
               )}
             </For>
           </box>
-          <Show when={!value.fourWords && value.loopback}>
+          <Show when={!value.devices && value.loopback}>
             <text fg={theme.text.muted} wrapMode="word">
               Run `opencode service set hostname 0.0.0.0` to access the service remotely.
             </text>
@@ -116,7 +145,7 @@ export function DialogPair() {
           <Show when={value.qrPayload}>
             {(payload) => <text fg={theme.text.base}>{renderUnicodeCompact(payload(), { border: 1 })}</text>}
           </Show>
-          <Show when={value.fourWords}>
+          <Show when={value.devices}>
             <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
               {value.code}
             </text>
