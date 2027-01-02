@@ -113,6 +113,7 @@ const ReadMessage = Schema.Struct({
   messageID: SessionMessage.ID,
   type: Schema.String,
   time: Schema.String,
+  error: Schema.String.pipe(optional),
   text: Schema.String.pipe(optional),
   calls: Schema.Array(Schema.Union([Schema.String, CallDetail])).pipe(optional),
 })
@@ -486,6 +487,7 @@ function formatMessage(
     messageID: SessionMessage.ID
     type: string
     time: string
+    error?: string
     text?: string
     calls?: Array<string | CallDetail>
   } = {
@@ -523,6 +525,8 @@ function formatMessage(
     return base
   }
   if (message.type === "assistant") {
+    const error = nonEmpty(message.error?.message)
+    if (error !== undefined) base.error = error
     const joined = message.content
       .flatMap((part) => (part.type === "text" && part.text.trim() ? [part.text] : []))
       .join("\n\n")
