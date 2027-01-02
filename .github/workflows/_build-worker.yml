@@ -55,17 +55,12 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Ensure clang >= 19 and lld
+      - name: Ensure binutils
         run: |
           set -euo pipefail
-          major="$(clang --version 2>/dev/null | grep -oE 'version [0-9]+' | head -n1 | awk '{print $2}' || echo 0)"
-          if [ "$major" -lt 19 ] || ! command -v ld.lld >/dev/null 2>&1; then
+          if ! command -v readelf >/dev/null 2>&1; then
             sudo apt-get update -qq
-            sudo apt-get install -yqq --no-install-recommends clang-19 lld-19 binutils >/dev/null
-            mkdir -p "$RUNNER_TEMP/bin"
-            ln -sf "$(command -v clang-19)" "$RUNNER_TEMP/bin/clang"
-            ln -sf "$(command -v ld.lld-19)" "$RUNNER_TEMP/bin/ld.lld"
-            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+            sudo apt-get install -yqq --no-install-recommends binutils >/dev/null
           fi
 
       - name: Install pinned Blood toolchain
@@ -79,10 +74,9 @@ jobs:
           set -euo pipefail
           [[ "$OPENCODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid OPENCODE_VERSION: $OPENCODE_VERSION" >&2; exit 1; }
           printf 'namespace worker_proto\npub const WORKER_VERSION: str = "%s"\n' "$OPENCODE_VERSION" > pkg/worker_proto/proto.blood
-          mkdir -p .build/out
-          blood --no-color build worker_app.main --release -o ".build/out/$BINARY"
-          chmod +x ".build/out/$BINARY"
+          bash scripts/build-linux.sh ".build/out/$BINARY"
           ls -lh ".build/out/$BINARY"
+          bash scripts/check-compat.sh elf ".build/out/$BINARY" 2.28
           ver_json=$(".build/out/$BINARY" version --json)
           echo "$ver_json"
           jq -e --arg v "$OPENCODE_VERSION" '.version == $v' <<< "$ver_json" >/dev/null
@@ -121,6 +115,10 @@ jobs:
 
       - name: Build and verify darwin-arm64 and darwin-x86_64
         working-directory: packages/worker
+        env:
+          # Lowest macOS target supported by Blood v0.0.30 (os_sync_wait_on_address)
+          # and anomalyco/awslc v5.19.0-1. Values below 14.4 silently revert to 15.0.
+          MACOSX_DEPLOYMENT_TARGET: "14.4"
         run: |
           set -euo pipefail
           [[ "$OPENCODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid OPENCODE_VERSION: $OPENCODE_VERSION" >&2; exit 1; }
@@ -128,7 +126,8 @@ jobs:
           mkdir -p .build/out
           blood --no-color build worker_app.main --release \
             -o .build/out/opencode-link-darwin-arm64
-          blood --no-color build worker_app.main --target x86_64-apple-darwin --release \
+          # BLOOD_CPU=generic drops x86-64-v3 (AVX2) for older Intel Macs and macOS 14.4 Rosetta 2.
+          BLOOD_CPU=generic blood --no-color build worker_app.main --target x86_64-apple-darwin --release \
             -o .build/out/opencode-link-darwin-x86_64
           chmod +x .build/out/opencode-link-darwin-arm64 .build/out/opencode-link-darwin-x86_64
           ls -lh .build/out/opencode-link-darwin-arm64 .build/out/opencode-link-darwin-x86_64
@@ -136,6 +135,8 @@ jobs:
           lipo -info .build/out/opencode-link-darwin-arm64 .build/out/opencode-link-darwin-x86_64
           lipo -info .build/out/opencode-link-darwin-arm64 | grep -q 'arm64'
           lipo -info .build/out/opencode-link-darwin-x86_64 | grep -q 'x86_64'
+          bash scripts/check-compat.sh macho .build/out/opencode-link-darwin-arm64 14.4
+          bash scripts/check-compat.sh macho .build/out/opencode-link-darwin-x86_64 14.4
 
           ver_arm64=$(.build/out/opencode-link-darwin-arm64 version --json)
           echo "$ver_arm64"

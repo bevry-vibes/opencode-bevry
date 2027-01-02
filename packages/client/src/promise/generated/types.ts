@@ -10,7 +10,12 @@ export type ServerInfo = {
   experimental?:
     | {
         devices?:
-          | { management?: boolean | undefined; p2pPairing?: boolean | undefined; relays?: Array<string> | undefined }
+          | {
+              management?: boolean | undefined
+              p2pPairing?: boolean | undefined
+              p2pError?: string | undefined
+              relays?: Array<string> | undefined
+            }
           | undefined
       }
     | undefined
@@ -5711,10 +5716,6 @@ export type ExperimentalPairJoinInput = {
 }
 
 export type ExperimentalPairJoinOutput = { data: DevicePairJoinResult }["data"]
-
-export type ExperimentalPairCancelInput = { readonly id: string }
-
-export type ExperimentalPairCancelOutput = void
 
 export type ExperimentalPairStatusInput = { readonly id: string }
 

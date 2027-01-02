@@ -9,12 +9,14 @@ on:
       - packages/core/test/fixture/**
       - link.ps1
       - .github/workflows/check-worker.yml
+      - .github/workflows/_build-worker.yml
   pull_request:
     paths:
       - packages/worker/**
       - packages/core/test/fixture/**
       - link.ps1
       - .github/workflows/check-worker.yml
+      - .github/workflows/_build-worker.yml
   workflow_call:
   workflow_dispatch:
 
@@ -36,6 +38,8 @@ jobs:
         include:
           - name: linux-x86_64
             runner: blacksmith-4vcpu-ubuntu-2404
+          - name: linux-aarch64
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
           - name: darwin-arm64
             runner: blacksmith-6vcpu-macos-15
     env:
@@ -80,14 +84,33 @@ jobs:
         shell: bash
         run: blood --no-color test
 
-      - name: Build and smoke test
+      - name: Build and smoke test (Linux)
+        if: runner.os == 'Linux'
         working-directory: packages/worker
         shell: bash
         run: |
           set -euo pipefail
+          bash scripts/build-linux.sh .build/opencode-link
+          ls -lh .build/opencode-link
+          bash scripts/check-compat.sh elf .build/opencode-link 2.28
+          .build/opencode-link version --json
+
+      - name: Build and smoke test (macOS)
+        if: runner.os == 'macOS'
+        working-directory: packages/worker
+        shell: bash
+        env:
+          # Lowest macOS target supported by Blood v0.0.30 (os_sync_wait_on_address)
+          # and anomalyco/awslc v5.19.0-1. Values below 14.4 silently revert to 15.0.
+          MACOSX_DEPLOYMENT_TARGET: "14.4"
+        run: |
+          set -euo pipefail
           mkdir -p .build
           blood --no-color build worker_app.main --release -o .build/opencode-link
-          ls -lh .build/opencode-link
+          BLOOD_CPU=generic blood --no-color build worker_app.main --target x86_64-apple-darwin --release -o .build/opencode-link-x86_64
+          ls -lh .build/opencode-link .build/opencode-link-x86_64
+          bash scripts/check-compat.sh macho .build/opencode-link 14.4
+          bash scripts/check-compat.sh macho .build/opencode-link-x86_64 14.4
           .build/opencode-link version --json
 
   check-windows:

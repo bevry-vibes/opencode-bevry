@@ -22,6 +22,8 @@ pub struct ServerInfoExperimentalDevices {
     pub management: Option<bool>,
     #[serde(rename = "p2pPairing", default, skip_serializing_if = "Option::is_none")]
     pub p2p_pairing: Option<bool>,
+    #[serde(rename = "p2pError", default, skip_serializing_if = "Option::is_none")]
+    pub p2p_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relays: Option<Vec<String>>,
 }
@@ -12963,12 +12965,6 @@ pub struct DevicePairJoinResult {
 
 /// Output of `Client::experimental_pair_join`.
 pub type ExperimentalPairJoinOutput = DevicePairJoinResult;
-
-/// Input of `Client::experimental_pair_cancel`.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct ExperimentalPairCancelInput {
-    pub id: String,
-}
 
 /// Input of `Client::experimental_pair_status`.
 #[derive(Debug, Clone, PartialEq, Default)]
