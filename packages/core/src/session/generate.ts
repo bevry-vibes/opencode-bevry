@@ -15,6 +15,7 @@ import type { Skill } from "../skill.js"
 import { SessionPrompt } from "./prompt.js"
 import { canInline, userContent } from "./runner/to-llm-message.js"
 import { type AgentNotFoundError, AttachmentError, type SkillNotFoundError } from "./error.js"
+import { Token } from "../util/token.js"
 import { SessionCompaction } from "./compaction.js"
 import { SessionHistory } from "./history.js"
 import { SessionModelRequest } from "./model-request.js"
@@ -81,7 +82,6 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
     const transcript = SessionModelRequest.baseTranscript({
       agent: selection.agent.info,
       model,
-      tools: selection.tools,
       initial: history.initial,
       messages: history.messages,
       attachmentPaths,
@@ -109,7 +109,9 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
         estimated:
           estimate.estimated +
           added.reduce(
-            (sum, item) => sum + item.content.reduce((total, part) => total + SessionCompaction.estimatePart(part), 0),
+            (sum, item) =>
+              sum +
+              item.content.reduce((total, part) => total + SessionCompaction.estimatePart(part, Token.scale(model)), 0),
             0,
           ),
       },
@@ -119,7 +121,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
       providerID: model.ref.providerID,
       modelID: model.ref.id,
     })
-    const response = yield* llm.generate(prepared.request, prepared.options).pipe(ModelRetry.retry)
+    const response = yield* llm.generate(prepared.request, { ...prepared.options, retry: false }).pipe(ModelRetry.retry)
     const usage = SessionUsage.record(response.usage, model.cost)
     yield* bus.publish(SessionEvent.UsageRecorded, { sessionID: session.id, source: "generate", ...usage })
     return { text: Message.text(response.message), ...usage }
