@@ -150,6 +150,7 @@ for cand in \
 done
 if [[ -n $p2p_src ]]; then
   install -Dm755 "$p2p_src" "$root/usr/lib/$slug/libblood_p2p.so"
+  # TODO: run check_elf_glibc on libblood_p2p.so once @anomaly/p2p is bumped past 0.8.1 (glibc <= 2.28, no DT_RELR).
   p2p_rpm_files="/usr/lib/$slug/libblood_p2p.so"
 elif [[ "${OPENCODE_REQUIRE_P2P_LIB:-0}" == "1" || "${CI:-}" == "true" ]]; then
   echo "package-linux: libblood_p2p.so not found for linux-$arch" >&2
@@ -162,6 +163,9 @@ fi
 link_rpm_files=""
 if [[ -n "${OPENCODE_LINK_BIN:-}" && -f "$OPENCODE_LINK_BIN" ]]; then
   install -Dm755 "$OPENCODE_LINK_BIN" "$root/usr/lib/$slug/opencode-link"
+  if [ -n "${OPENCODE_RUNE_MAX_GLIBC:-}" ]; then
+    check_elf_glibc "$root/usr/lib/$slug/opencode-link" "$OPENCODE_RUNE_MAX_GLIBC"
+  fi
   link_rpm_files="/usr/lib/$slug/opencode-link"
 elif [[ "${OPENCODE_REQUIRE_LINK_BIN:-0}" == "1" ]]; then
   echo "package-linux: opencode-link not found for linux-$arch (OPENCODE_LINK_BIN='${OPENCODE_LINK_BIN:-}')" >&2
