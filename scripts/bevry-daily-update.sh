@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Daily upstream sync, rebuild, and install for Bevry's OpenCode fork, Isocast fork,
 # opencode-bevry-plugin, open PRs, and the Tribler fork.
-# Run manually or via the "Daily upstream sync, rebuild, install" OpenCode automation.
+# Run manually; the daily OpenCode automation uses ../update-automation/update.sh.
 # It fast-forwards branches from origin, fetches upstream, merges cleanly or aborts
 # conflicts, runs checks, pushes merged branches, rebuilds/installs fork apps when
 # source changed, syncs and builds/installs the Tribler fork, syncs and checks

@@ -32,8 +32,8 @@ For a release-profile build, run `OPENCODE_BEVRY_PROFILE=release-thin scripts/be
 ## Upstream sync
 
 - `origin` is `bevry-vibes/opencode-bevry`; `upstream` is `anomalyco/opencode`.
-- `dev` is the fork's default branch. The daily automation ("Daily upstream sync, rebuild, install") fast-forwards branches from origin, merges `upstream/dev` into `dev`, updates the `plugin-prototypes` PR branch, keeps `bevry-vibes/opencode-bevry-plugin` pushed, syncs `bevry-vibes/isocast-bevry`, syncs and rebuilds the Tribler fork, checks the local plugin against the fork built-ins, rebuilds apps when app source changed, and reports conflicts instead of guessing.
-- Run the same update manually with `scripts/bevry-daily-update.sh`.
+- `dev` is the fork's default branch. The daily "Daily upstream sync, rebuild, install" automation runs `../update-automation/update.sh`, which updates every vibes repository with origin and upstream remotes, resolves conflicts in an OpenCode session, updates open fork PR branches, and rebuilds/reinstalls actively installed apps.
+- Run the fork-only manual update with `scripts/bevry-daily-update.sh`.
 
 See [`docs/fork-differences.md`](docs/fork-differences.md) for the technical change map and upstreaming notes. Upstream documentation remains available at [opencode.ai/docs](https://opencode.ai/docs).
 
